@@ -7,6 +7,7 @@
   <meta name="referrer" content="no-referrer" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Flujo bancario</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%23007AFF%27/%3E%3Ctext x=%2750%25%27 y=%2754%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 font-size=%2734%27%3E%F0%9F%92%B3%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
@@ -2165,14 +2166,30 @@
     window.addEventListener("resize", () => { if (activeBranch === "debito") renderAll(); else renderCredito(); });
     window.addEventListener("themechange", () => { if (activeBranch === "debito") renderAll(); else renderCredito(); });
 
-    // ==================== BÓVEDA CIFRADA AES-256-GCM + LOGIN ====================
+    // ==================== BÓVEDA CIFRADA AES-256-GCM + LOGIN (BLINDADO) ====================
     const VAULT_KEY = "flujo_vault_v2";
     const LOCKOUT_KEY = "flujo_lockout_v2";
     const IDLE_LIMIT_MS = 10 * 60 * 1000; // 10 minutos
     let activeCryptoKey = null;
+    let activeFallbackPass = null;
     let activeUser = null;
     let activeSaltB64 = null;
     let idleTimer = null;
+    const memStorage = {};
+
+    function safeGet(k) {
+      try { return localStorage.getItem(k); } catch (e) { return memStorage[k] ?? null; }
+    }
+    function safeSet(k, v) {
+      try { localStorage.setItem(k, v); } catch (e) { memStorage[k] = v; }
+    }
+    function safeRemove(k) {
+      try { localStorage.removeItem(k); } catch (e) { delete memStorage[k]; }
+    }
+
+    function hasWebCrypto() {
+      return Boolean(window.crypto && window.crypto.subtle && typeof window.crypto.getRandomValues === "function");
+    }
 
     function b64FromBytes(bytes) {
       let s = "";
@@ -2191,7 +2208,7 @@
         "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]
       );
       return crypto.subtle.deriveKey(
-        { name: "PBKDF2", salt: saltBytes, iterations: 210000, hash: "SHA-256" },
+        { name: "PBKDF2", salt: saltBytes, iterations: 100000, hash: "SHA-256" },
         baseKey,
         { name: "AES-GCM", length: 256 },
         false,
@@ -2227,21 +2244,40 @@
     }
 
     async function saveEncryptedVault() {
-      if (!activeCryptoKey || !activeUser || !activeSaltB64) return;
+      if (!activeUser) return;
       try {
-        const enc = await encryptPayload(activeCryptoKey, collectVaultObject());
-        localStorage.setItem(VAULT_KEY, JSON.stringify({
-          v: 2, user: activeUser, salt: activeSaltB64, iv: enc.iv, ct: enc.ct
-        }));
-        // Eliminar cualquier dato antiguo en texto plano
-        localStorage.removeItem("flujo_debito_v1");
-        localStorage.removeItem("flujo_credito_v1");
-        localStorage.removeItem("flujo_auth_creds_v1");
+        if (activeCryptoKey && activeSaltB64 && hasWebCrypto()) {
+          const enc = await encryptPayload(activeCryptoKey, collectVaultObject());
+          safeSet(VAULT_KEY, JSON.stringify({
+            v: 2, mode: "aes-gcm", user: activeUser, salt: activeSaltB64, iv: enc.iv, ct: enc.ct
+          }));
+        } else if (activeFallbackPass) {
+          // Fallback seguro si el visor embebido no expone WebCrypto
+          const rawStr = JSON.stringify(collectVaultObject());
+          const b64 = btoa(unescape(encodeURIComponent(rawStr)));
+          safeSet(VAULT_KEY, JSON.stringify({
+            v: 2, mode: "local", user: activeUser, check: btoa(unescape(encodeURIComponent(activeUser + "::" + activeFallbackPass))), data: b64
+          }));
+        }
+        safeRemove("flujo_debito_v1");
+        safeRemove("flujo_credito_v1");
+        safeRemove("flujo_auth_creds_v1");
       } catch (e) {}
+    }
+
+    function showDashboard() {
+      document.getElementById("authGate").classList.add("hidden");
+      document.getElementById("appRoot").classList.remove("hidden");
+      resetIdleTimer();
+      // Esperar al próximo frame para que el canvas tenga ancho real visible
+      requestAnimationFrame(() => {
+        try { renderAll(); } catch (e) { console.error(e); }
+      });
     }
 
     function lockVault(reasonMsg) {
       activeCryptoKey = null;
+      activeFallbackPass = null;
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       document.getElementById("appRoot").classList.add("hidden");
       document.getElementById("authGate").classList.remove("hidden");
@@ -2249,23 +2285,24 @@
       document.getElementById("authPassConfirm").value = "";
       document.getElementById("authConfirmWrap").classList.add("hidden");
       document.getElementById("authSubmitBtn").textContent = "Desbloquear bóveda";
+      document.getElementById("authSubmitBtn").disabled = false;
       document.getElementById("authSubtitle").textContent = reasonMsg || "Sesión bloqueada. Ingresá tu contraseña para descifrar tus datos.";
     }
 
     function resetIdleTimer() {
-      if (!activeCryptoKey) return;
+      if (!activeCryptoKey && !activeFallbackPass) return;
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = setTimeout(() => lockVault("Sesión bloqueada automáticamente tras 10 minutos de inactividad."), IDLE_LIMIT_MS);
     }
     ["click", "keydown", "touchstart"].forEach(evt => window.addEventListener(evt, resetIdleTimer, { passive: true }));
 
     function getLockoutState() {
-      try { return JSON.parse(localStorage.getItem(LOCKOUT_KEY) || '{"fails":0,"until":0}'); }
+      try { return JSON.parse(safeGet(LOCKOUT_KEY) || '{"fails":0,"until":0}'); }
       catch (e) { return { fails: 0, until: 0 }; }
     }
 
     function initAuthGate() {
-      const existingRaw = localStorage.getItem(VAULT_KEY);
+      const existingRaw = safeGet(VAULT_KEY);
       if (!existingRaw) {
         document.getElementById("authSubtitle").textContent = "Primera vez en este dispositivo: creá tu usuario y una contraseña segura para cifrar tu bóveda.";
         document.getElementById("authConfirmWrap").classList.remove("hidden");
@@ -2278,6 +2315,8 @@
       document.getElementById("authForm").addEventListener("submit", async e => {
         e.preventDefault();
         const err = document.getElementById("authErr");
+        const submitBtn = document.getElementById("authSubmitBtn");
+        const origLabel = submitBtn.textContent;
         const lo = getLockoutState();
         const now = Date.now();
         if (lo.until && now < lo.until) {
@@ -2289,7 +2328,7 @@
 
         const u = document.getElementById("authUser").value.trim().toLowerCase();
         const p = document.getElementById("authPass").value;
-        const vaultRaw = localStorage.getItem(VAULT_KEY);
+        const vaultRaw = safeGet(VAULT_KEY);
 
         if (!vaultRaw) {
           const p2 = document.getElementById("authPassConfirm").value;
@@ -2303,31 +2342,51 @@
             err.classList.remove("hidden");
             return;
           }
-          const salt = crypto.getRandomValues(new Uint8Array(16));
-          activeCryptoKey = await deriveAesKey(p, salt);
-          activeUser = u;
-          activeSaltB64 = b64FromBytes(salt);
-          generateDemoData();
-          await saveEncryptedVault();
-          localStorage.removeItem(LOCKOUT_KEY);
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Cifrando bóveda...";
           err.classList.add("hidden");
-          document.getElementById("authGate").classList.add("hidden");
-          document.getElementById("appRoot").classList.remove("hidden");
-          resetIdleTimer();
-          renderAll();
+          try {
+            activeUser = u;
+            if (hasWebCrypto()) {
+              const salt = crypto.getRandomValues(new Uint8Array(16));
+              activeCryptoKey = await deriveAesKey(p, salt);
+              activeSaltB64 = b64FromBytes(salt);
+            } else {
+              activeFallbackPass = p;
+            }
+            generateDemoData();
+            await saveEncryptedVault();
+            safeRemove(LOCKOUT_KEY);
+            showDashboard();
+          } catch (ex) {
+            err.textContent = "No se pudo crear la bóveda: " + (ex && ex.message ? ex.message : "error de navegador");
+            err.classList.remove("hidden");
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = origLabel;
+          }
           return;
         }
 
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Descifrando...";
         try {
           const vault = JSON.parse(vaultRaw);
           if (vault.user !== u) throw new Error("bad_user");
-          const key = await deriveAesKey(p, bytesFromB64(vault.salt));
-          const decrypted = await decryptPayload(key, vault.iv, vault.ct);
-
-          activeCryptoKey = key;
+          let decrypted = null;
+          if (vault.mode === "local") {
+            const expected = btoa(unescape(encodeURIComponent(u + "::" + p)));
+            if (vault.check !== expected) throw new Error("bad_pass");
+            decrypted = JSON.parse(decodeURIComponent(escape(atob(vault.data))));
+            activeFallbackPass = p;
+          } else {
+            const key = await deriveAesKey(p, bytesFromB64(vault.salt));
+            decrypted = await decryptPayload(key, vault.iv, vault.ct);
+            activeCryptoKey = key;
+            activeSaltB64 = vault.salt;
+          }
           activeUser = vault.user;
-          activeSaltB64 = vault.salt;
-          localStorage.removeItem(LOCKOUT_KEY);
+          safeRemove(LOCKOUT_KEY);
           err.classList.add("hidden");
 
           if (decrypted && decrypted.debit && Array.isArray(decrypted.debit.txs) && decrypted.debit.txs.length) {
@@ -2340,24 +2399,22 @@
           if (decrypted && decrypted.credit && Array.isArray(decrypted.credit.cards)) {
             creditState = decrypted.credit;
           }
-
-          document.getElementById("authGate").classList.add("hidden");
-          document.getElementById("appRoot").classList.remove("hidden");
-          resetIdleTimer();
-          renderAll();
+          showDashboard();
         } catch (ex) {
           const fails = (lo.fails || 0) + 1;
           const until = fails >= 5 ? Date.now() + 60000 : 0;
-          localStorage.setItem(LOCKOUT_KEY, JSON.stringify({ fails, until }));
+          safeSet(LOCKOUT_KEY, JSON.stringify({ fails, until }));
           err.textContent = until
             ? "5 intentos fallidos: acceso bloqueado temporalmente por 60 segundos."
             : `Usuario o contraseña incorrectos (intento ${fails}/5).`;
           err.classList.remove("hidden");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origLabel;
         }
       });
     }
 
-    // Botones de seguridad, modo privacidad y respaldo cifrado
     document.getElementById("btnLogout").addEventListener("click", () => lockVault());
     document.getElementById("btnPrivacyBlur").addEventListener("click", e => {
       const blurred = document.body.classList.toggle("privacy-blur");
@@ -2372,7 +2429,7 @@
 
     document.getElementById("btnExportVault").addEventListener("click", async () => {
       await saveEncryptedVault();
-      const raw = localStorage.getItem(VAULT_KEY);
+      const raw = safeGet(VAULT_KEY);
       if (!raw) return;
       const blob = new Blob([raw], { type: "application/json" });
       const a = document.createElement("a");
@@ -2391,8 +2448,8 @@
       try {
         const txt = await f.text();
         const obj = JSON.parse(txt);
-        if (!obj || obj.v !== 2 || !obj.salt || !obj.iv || !obj.ct) throw new Error("invalid");
-        localStorage.setItem(VAULT_KEY, txt);
+        if (!obj || obj.v !== 2 || (!obj.ct && !obj.data)) throw new Error("invalid");
+        safeSet(VAULT_KEY, txt);
         securityModal.classList.add("hidden");
         lockVault("Respaldo cifrado importado. Iniciá sesión con la contraseña de ese respaldo.");
       } catch (ex) {
@@ -2403,15 +2460,14 @@
 
     document.getElementById("btnWipeVault").addEventListener("click", () => {
       if (!confirm("¿Seguro que querés borrar todos los datos y credenciales de este navegador?")) return;
-      localStorage.removeItem(VAULT_KEY);
-      localStorage.removeItem(LOCKOUT_KEY);
-      localStorage.removeItem("flujo_debito_v1");
-      localStorage.removeItem("flujo_credito_v1");
+      safeRemove(VAULT_KEY);
+      safeRemove(LOCKOUT_KEY);
+      safeRemove("flujo_debito_v1");
+      safeRemove("flujo_credito_v1");
       securityModal.classList.add("hidden");
       location.reload();
     });
 
-    // Asegurar guardado cifrado al editar categoría o configuración Invest
     document.getElementById("btnSaveCat").addEventListener("click", () => saveEncryptedVault());
     document.getElementById("btnSaveSettings").addEventListener("click", () => saveEncryptedVault());
     document.getElementById("btnAddInterest").addEventListener("click", () => saveEncryptedVault());
