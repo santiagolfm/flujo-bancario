@@ -80,13 +80,16 @@
             CommBank · Cuenta principal + Invest (xx0260)
           </p>
         </div>
-        <!-- SELECTOR DE RAMA: DÉBITO / CRÉDITO -->
+        <!-- SELECTOR DE RAMA: DÉBITO / CRÉDITO / PATRONES -->
         <div class="inline-flex rounded-2xl p-1 apple-card text-xs sm:text-sm font-semibold self-start sm:self-auto">
-          <button id="tabDebito" class="branch-btn px-4 py-1.5 rounded-xl transition cursor-pointer pill-active">
+          <button id="tabDebito" class="branch-btn px-3.5 sm:px-4 py-1.5 rounded-xl transition cursor-pointer pill-active">
             💳 Débito
           </button>
-          <button id="tabCredito" class="branch-btn px-4 py-1.5 rounded-xl transition cursor-pointer fb-muted">
+          <button id="tabCredito" class="branch-btn px-3.5 sm:px-4 py-1.5 rounded-xl transition cursor-pointer fb-muted">
             💎 Crédito
+          </button>
+          <button id="tabPatrones" class="branch-btn px-3.5 sm:px-4 py-1.5 rounded-xl transition cursor-pointer fb-muted">
+            📊 Patrones
           </button>
         </div>
       </div>
@@ -117,6 +120,11 @@
           <button id="btnClearCreditDemo" class="px-3 py-2 rounded-xl text-xs font-semibold apple-card hover:opacity-90 transition cursor-pointer">
             Vaciar gastos
           </button>
+        </div>
+        <div id="patronesActions" class="hidden inline-flex rounded-xl p-1 apple-card text-xs font-semibold">
+          <button data-pscope="ALL" class="p-scope-btn px-3 py-1 rounded-lg cursor-pointer pill-active">Todo (Débito + Crédito)</button>
+          <button data-pscope="DEBIT" class="p-scope-btn px-3 py-1 rounded-lg cursor-pointer fb-muted">Solo Débito</button>
+          <button data-pscope="CREDIT" class="p-scope-btn px-3 py-1 rounded-lg cursor-pointer fb-muted">Solo Crédito</button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button id="btnPrivacyBlur" title="Ocultar / mostrar montos" class="px-3 py-2 rounded-xl text-xs font-semibold apple-card hover:opacity-90 transition cursor-pointer">
@@ -426,6 +434,90 @@
         </div>
       </section>
 
+      <!-- GRÁFICO DIARIO DE CRÉDITO (ÚLTIMO MES Y MESES ANTERIORES + LÍNEAS POR EXTENSIÓN) -->
+      <section class="rounded-2xl p-4 apple-card space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold tracking-tight">Evolución diaria de Crédito</h3>
+            <p class="text-xs fb-muted">Arriba (65%): gasto acumulado total y por cada persona/extensión · Abajo (35%): gastos diarios</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button id="btnCrPrevMonth" class="px-2.5 py-1.5 rounded-lg fb-input font-semibold cursor-pointer" title="Mes anterior">◀</button>
+            <select id="crEvoMonth" class="px-2.5 py-1.5 rounded-lg fb-input font-semibold"></select>
+            <button id="btnCrNextMonth" class="px-2.5 py-1.5 rounded-lg fb-input font-semibold cursor-pointer" title="Mes siguiente">▶</button>
+          </div>
+        </div>
+        <div id="crEvoLegend" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs fb-muted"></div>
+        <div class="relative w-full">
+          <canvas id="crEvoCanvas" class="w-full h-[310px] block"></canvas>
+          <div id="crEvoTooltip" class="hidden pointer-events-none absolute z-20 max-w-xs rounded-xl px-3 py-2 text-xs apple-card"></div>
+        </div>
+      </section>
+
+      <!-- ANÁLISIS CONSOLIDADO POR PERÍODO ELEGIDO -->
+      <section class="rounded-2xl p-4 apple-card space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h3 class="text-base font-bold tracking-tight">Análisis consolidado por período</h3>
+            <p class="text-xs fb-muted">Elegí un rango (ej. últimos 3 meses o 1 año) para ver tu gasto consolidado con tarjeta</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <div class="inline-flex rounded-xl p-0.5 fb-input font-semibold">
+              <button data-crp="1M" class="cr-period-btn px-2.5 py-1 rounded-lg cursor-pointer fb-muted">1 mes</button>
+              <button data-crp="3M" class="cr-period-btn px-2.5 py-1 rounded-lg cursor-pointer pill-active">3 meses</button>
+              <button data-crp="6M" class="cr-period-btn px-2.5 py-1 rounded-lg cursor-pointer fb-muted">6 meses</button>
+              <button data-crp="1Y" class="cr-period-btn px-2.5 py-1 rounded-lg cursor-pointer fb-muted">1 año</button>
+              <button data-crp="ALL" class="cr-period-btn px-2.5 py-1 rounded-lg cursor-pointer fb-muted">Todo</button>
+            </div>
+            <input id="crDateFrom" type="date" class="px-2 py-1 rounded-lg fb-input text-xs" title="Desde" />
+            <input id="crDateTo" type="date" class="px-2 py-1 rounded-lg fb-input text-xs" title="Hasta" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-xl p-3 fb-input">
+            <div class="text-xs fb-muted">Consolidado del período</div>
+            <div id="crConsTotal" class="text-lg font-bold tabular-nums mt-0.5 text-[#FF9500]">$0.00</div>
+            <div id="crConsRangeLbl" class="text-xs fb-muted mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl p-3 fb-input">
+            <div class="text-xs fb-muted">Promedio mensual</div>
+            <div id="crConsAvg" class="text-lg font-bold tabular-nums mt-0.5 text-[#007AFF]">$0.00/mes</div>
+            <div id="crConsMonthsLbl" class="text-xs fb-muted mt-0.5">0 meses</div>
+          </div>
+          <div class="rounded-xl p-3 fb-input">
+            <div class="text-xs fb-muted">Titular vs. Extensiones</div>
+            <div id="crConsSplit" class="text-lg font-bold tabular-nums mt-0.5 text-[#AF52DE]">0% / 0%</div>
+            <div id="crConsSplitSub" class="text-xs fb-muted mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl p-3 fb-input">
+            <div class="text-xs fb-muted">Mayor categoría</div>
+            <div id="crConsTopCat" class="text-sm font-bold mt-1 truncate">-</div>
+            <div id="crConsTopCatVal" class="text-xs fb-muted tabular-nums mt-0.5">$0.00</div>
+          </div>
+        </div>
+
+        <div class="w-full">
+          <div class="text-xs font-semibold fb-muted mb-1.5">Evolución mensual consolidada (Titular en azul · Extensiones en violeta)</div>
+          <canvas id="crPeriodCanvas" class="w-full h-[180px] block"></canvas>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="rounded-xl p-3 fb-input space-y-1.5">
+            <div class="font-bold">Consolidado por persona</div>
+            <div id="crConsByPerson" class="space-y-1.5 tabular-nums"></div>
+          </div>
+          <div class="rounded-xl p-3 fb-input space-y-1.5">
+            <div class="font-bold">Consolidado por categoría</div>
+            <div id="crConsByCat" class="space-y-1.5 tabular-nums"></div>
+          </div>
+          <div class="rounded-xl p-3 fb-input space-y-1.5">
+            <div class="font-bold">Consolidado por tarjeta</div>
+            <div id="crConsByCard" class="space-y-1.5 tabular-nums"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- TARJETAS POR BANCO + DESGLOSE POR PERSONA / EXTENSIÓN -->
       <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2 space-y-3">
@@ -486,6 +578,73 @@
         </div>
       </section>
     </div> <!-- /#branchCredito -->
+
+    <!-- ==================== RAMA 3: PATRONES Y DÓNDE AHORRAR ==================== -->
+    <div id="branchPatrones" class="hidden space-y-5">
+      <section class="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold tracking-tight">Patrones de comportamiento</h2>
+          <p class="text-xs fb-muted">Análisis automático por reglas (sin IA) sobre tus hábitos de consumo en Débito y Crédito</p>
+        </div>
+        <span id="patTxCountBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold apple-card">0 gastos analizados</span>
+      </section>
+
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-2xl p-3.5 apple-card">
+          <div class="text-xs font-semibold fb-muted">Día con más gasto</div>
+          <div id="patPeakDay" class="text-lg sm:text-xl font-bold mt-1 text-[#FF9500]">-</div>
+          <div id="patPeakDaySub" class="text-xs fb-muted mt-1">-</div>
+        </div>
+        <div class="rounded-2xl p-3.5 apple-card">
+          <div class="text-xs font-semibold fb-muted">Gastos hormiga (&lt;$15)</div>
+          <div id="patAntCount" class="text-lg sm:text-xl font-bold tabular-nums mt-1 text-[#007AFF]">0</div>
+          <div id="patAntSub" class="text-xs fb-muted mt-1">Compras chicas repetidas</div>
+        </div>
+        <div class="rounded-2xl p-3.5 apple-card">
+          <div class="text-xs font-semibold fb-muted">Cargos recurrentes / Apps</div>
+          <div id="patRecCount" class="text-lg sm:text-xl font-bold tabular-nums mt-1 text-[#5856D6]">0</div>
+          <div id="patRecSub" class="text-xs fb-muted mt-1">Suscripciones y comisiones</div>
+        </div>
+        <div class="rounded-2xl p-3.5 apple-card">
+          <div class="text-xs font-semibold fb-muted">Ahorro potencial est.</div>
+          <div id="patSaveTotal" class="text-lg sm:text-xl font-bold tabular-nums mt-1 text-[#34C759]">$0.00</div>
+          <div class="text-xs fb-muted mt-1">Estimación basada en reglas</div>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 rounded-2xl p-4 apple-card space-y-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold">Comportamiento por día de la semana</h3>
+            <p class="text-xs fb-muted">Cantidad de gastos y volumen acumulado de Lunes a Domingo</p>
+          </div>
+          <canvas id="patWeekdayCanvas" class="w-full h-[200px] block"></canvas>
+        </div>
+        <div class="rounded-2xl p-4 apple-card space-y-2.5">
+          <h3 class="text-sm sm:text-base font-bold">Patrones detectados</h3>
+          <div id="patInsightsList" class="space-y-2 text-xs"></div>
+        </div>
+      </section>
+
+      <section class="space-y-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-base sm:text-lg font-bold tracking-tight">Dónde podés ahorrar</h2>
+          <span class="text-xs fb-muted">Todos los montos son estimaciones orientativas según tus consumos reales</span>
+        </div>
+        <div id="patSavingsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </section>
+
+      <section class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div class="rounded-2xl p-4 apple-card space-y-2">
+          <h3 class="text-sm font-bold">Comercios y servicios más repetidos</h3>
+          <div id="patTopRepeatList" class="space-y-1.5 tabular-nums"></div>
+        </div>
+        <div class="rounded-2xl p-4 apple-card space-y-2">
+          <h3 class="text-sm font-bold">Comisiones, recargos y cuotas activas</h3>
+          <div id="patFeesList" class="space-y-1.5 tabular-nums"></div>
+        </div>
+      </section>
+    </div> <!-- /#branchPatrones -->
   </div>
 
   <!-- MODAL CRÉDITO: NUEVO GASTO -->
@@ -851,8 +1010,8 @@
     }
 
     function addDays(iso, n) {
-      const d = new Date(iso + "T00:00:00");
-      d.setDate(d.getDate() + n);
+      const d = new Date(iso + "T12:00:00Z");
+      d.setUTCDate(d.getUTCDate() + n);
       return d.toISOString().slice(0, 10);
     }
 
@@ -941,8 +1100,8 @@
       state.investInterests.forEach(x => { intByDay[x.fecha] = (intByDay[x.fecha] || 0) + x.monto; });
 
       const daily = [];
-      let pBal = saldoIni, iBal = 0, cur = start;
-      while (cur <= end) {
+      let pBal = saldoIni, iBal = 0, cur = start, guard = 0;
+      while (cur <= end && guard++ < 3650) {
         const list = byDay[cur] || [];
         let ing = 0, egr = 0;
         list.forEach(t => {
@@ -1160,10 +1319,10 @@
       if (state.granularity === "Semana") {
         const map = {};
         hist.forEach((d, idx) => {
-          const dt = new Date(d.fecha + "T00:00:00");
-          dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+          const dt = new Date(d.fecha + "T12:00:00Z");
+          dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
           const wk = dt.toISOString().slice(0, 10);
-          if (!map[wk]) map[wk] = { label: wk, idxSum: 0, cnt: 0, ing: 0, egr: 0, txs: [] };
+          if (!map[wk]) map[wk] = { label: `Sem. ${wk.slice(8,10)}/${wk.slice(5,7)}`, idxSum: 0, cnt: 0, ing: 0, egr: 0, txs: [] };
           map[wk].idxSum += idx; map[wk].cnt += 1; map[wk].ing += d.ingresos; map[wk].egr += d.egresos;
           map[wk].txs.push(...d.txs.filter(t => !t.es_interno));
         });
@@ -1172,26 +1331,78 @@
         hist.forEach((d, idx) => buckets.push({ label: d.fecha, xIdx: idx, ing: d.ingresos, egr: d.egresos, txs: d.txs.filter(t => !t.es_interno) }));
       }
 
-      const maxFlow = Math.max(100, ...buckets.map(b => Math.max(b.ing, Math.abs(b.egr))));
+      const flowVals = buckets.flatMap(b => [b.ing, Math.abs(b.egr)]).filter(v => v > 0).sort((a, b) => a - b);
+      const rawMaxFlow = flowVals.length ? flowVals[flowVals.length - 1] : 100;
+      let maxFlow = rawMaxFlow * 1.08;
+      if (state.clipAxis && flowVals.length >= 6) {
+        const p94 = flowVals[Math.min(flowVals.length - 1, Math.floor(flowVals.length * 0.94))];
+        maxFlow = Math.min(rawMaxFlow * 1.05, Math.max(100, p94 * 1.15));
+      }
+
+      const halfH = Math.max(18, botH / 2 - 12);
       const zeroY = botY + botH / 2;
       ctx.strokeStyle = border; ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(W - padR, zeroY); ctx.stroke();
+      ctx.strokeStyle = "rgba(128,128,128,0.12)";
+      ctx.beginPath();
+      ctx.moveTo(padL, zeroY - halfH); ctx.lineTo(W - padR, zeroY - halfH);
+      ctx.moveTo(padL, zeroY + halfH); ctx.lineTo(W - padR, zeroY + halfH);
+      ctx.stroke();
 
-      const barW = Math.max(4, Math.min(18, (plotW / Math.max(1, buckets.length)) * 0.55));
+      const histSpan = hist.length > 1 ? Math.max(20, xFor(hist.length - 1) - xFor(0)) : plotW;
+      const barW = state.granularity === "Semana"
+        ? Math.max(8, Math.min(22, (histSpan / Math.max(1, buckets.length)) * 0.58))
+        : Math.max(2.5, Math.min(8, (histSpan / Math.max(1, buckets.length)) * 0.68));
+      const fmtShort = v => v >= 1000 ? `$${(v / 1000).toFixed(1)}k` : `$${Math.round(v)}`;
+
       chartHitPoints = [];
       buckets.forEach(b => {
         const cx = xFor(b.xIdx);
-        if (b.ing > 0) { const h = (b.ing / maxFlow) * (botH / 2 - 4); ctx.fillStyle = "#34C759"; ctx.fillRect(cx - barW/2, zeroY - h, barW, h); }
-        if (b.egr < 0) { const h = (Math.abs(b.egr) / maxFlow) * (botH / 2 - 4); ctx.fillStyle = "#FF3B30"; ctx.fillRect(cx - barW/2, zeroY, barW, h); }
+        if (b.ing > 0) {
+          const clipped = b.ing > maxFlow;
+          const h = Math.max(2, Math.min(halfH, (b.ing / maxFlow) * halfH));
+          ctx.fillStyle = "#34C759"; ctx.fillRect(cx - barW / 2, zeroY - h, barW, h);
+          if (clipped) {
+            ctx.fillStyle = "#FFFFFF"; ctx.fillRect(cx - barW / 2, zeroY - h + 3, barW, 2);
+            ctx.fillStyle = "#34C759"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+            ctx.fillText("▲" + fmtShort(b.ing), cx, zeroY - h - 2);
+          }
+        }
+        if (b.egr < 0) {
+          const absE = Math.abs(b.egr);
+          const clipped = absE > maxFlow;
+          const h = Math.max(2, Math.min(halfH, (absE / maxFlow) * halfH));
+          ctx.fillStyle = "#FF3B30"; ctx.fillRect(cx - barW / 2, zeroY, barW, h);
+          if (clipped) {
+            ctx.fillStyle = "#FFFFFF"; ctx.fillRect(cx - barW / 2, zeroY + h - 5, barW, 2);
+            ctx.fillStyle = "#FF3B30"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
+            ctx.fillText("▼-" + fmtShort(absE), cx, zeroY + h + 9);
+          }
+        }
         chartHitPoints.push({ x: cx, ...b });
       });
 
       ctx.restore();
+      ctx.font = "10px sans-serif"; ctx.textAlign = "right";
+      ctx.fillStyle = "#34C759"; ctx.fillText("+" + fmtShort(maxFlow), padL - 6, zeroY - halfH + 4);
+      ctx.fillStyle = muted; ctx.fillText("$0", padL - 6, zeroY + 3);
+      ctx.fillStyle = "#FF3B30"; ctx.fillText("-" + fmtShort(maxFlow), padL - 6, zeroY + halfH + 3);
+
       ctx.fillStyle = muted; ctx.textAlign = "center"; ctx.font = "11px sans-serif";
-      const step = Math.max(1, Math.floor(totalN / 6));
-      for (let i = 0; i < totalN; i += step) {
+      const maxLabels = Math.max(2, Math.floor(plotW / 64));
+      const step = Math.max(1, Math.ceil((totalN - 1) / Math.max(1, maxLabels - 1)));
+      const labelIdx = new Set();
+      for (let i = 0; i < totalN; i += step) labelIdx.add(i);
+      labelIdx.add(totalN - 1);
+      let lastDrawnX = -999;
+      [...labelIdx].sort((a, b) => a - b).forEach(i => {
         const x = xFor(i);
-        if (x >= padL && x <= W - padR) ctx.fillText(allDates[i].slice(5), x, H - 6);
-      }
+        if (x < padL || x > W - padR) return;
+        if (x - lastDrawnX < 44 && i !== totalN - 1) return;
+        const f = allDates[i];
+        const lbl = f.length >= 10 ? `${f.slice(8, 10)}/${f.slice(5, 7)}` : f;
+        ctx.fillText(lbl, Math.min(W - 22, Math.max(padL + 12, x)), H - 6);
+        lastDrawnX = x;
+      });
     }
 
     let editingTx = null;
@@ -1685,18 +1896,23 @@
     function switchBranch(branch) {
       activeBranch = branch;
       const isDeb = branch === "debito";
+      const isCre = branch === "credito";
+      const isPat = branch === "patrones";
       document.getElementById("branchDebito").classList.toggle("hidden", !isDeb);
-      document.getElementById("branchCredito").classList.toggle("hidden", isDeb);
+      document.getElementById("branchCredito").classList.toggle("hidden", !isCre);
+      document.getElementById("branchPatrones").classList.toggle("hidden", !isPat);
       document.getElementById("debitoActions").classList.toggle("hidden", !isDeb);
-      document.getElementById("creditoActions").classList.toggle("hidden", isDeb);
+      document.getElementById("creditoActions").classList.toggle("hidden", !isCre);
+      document.getElementById("patronesActions").classList.toggle("hidden", !isPat);
 
-      document.getElementById("tabDebito").classList.toggle("pill-active", isDeb);
-      document.getElementById("tabDebito").classList.toggle("fb-muted", !isDeb);
-      document.getElementById("tabCredito").classList.toggle("pill-active", !isDeb);
-      document.getElementById("tabCredito").classList.toggle("fb-muted", isDeb);
+      [["tabDebito", isDeb], ["tabCredito", isCre], ["tabPatrones", isPat]].forEach(([id, on]) => {
+        const el = document.getElementById(id);
+        if (el) { el.classList.toggle("pill-active", on); el.classList.toggle("fb-muted", !on); }
+      });
 
       if (isDeb) renderAll();
-      else renderCredito();
+      else if (isCre) renderCredito();
+      else renderPatrones();
     }
 
     function populatePersonSelect(cardSelectId, personSelectId) {
@@ -2015,11 +2231,463 @@
           renderCredito();
         });
       });
+
+      const visCurs = [...new Set(visibleCards.map(c => c.currency))];
+      const curPrefix = visCurs.length === 1 ? visCurs[0] + " " : "";
+      requestAnimationFrame(() => {
+        drawCreditDailyChart(filteredTxs, curPrefix);
+        renderCreditConsolidated(filteredTxs, curPrefix);
+      });
     }
 
-    // Eventos de cambio de rama y controles de Crédito
+    // ==================== GRÁFICO DIARIO DE CRÉDITO + ANÁLISIS POR PERÍODO ====================
+    const PERSON_PALETTE = ["#007AFF", "#AF52DE", "#34C759", "#FF2D55", "#5856D6", "#00C7BE", "#FF9500"];
+    let crSelectedMonth = null;
+    let crSelectedPeriod = "3M";
+    let crCustomFrom = "", crCustomTo = "";
+    let crDailyHitPoints = [];
+
+    function getAvailableCreditMonths(txs) {
+      const set = new Set(txs.map(t => (t.fecha || "").slice(0, 7)).filter(Boolean));
+      if (!set.size) set.add(new Date().toISOString().slice(0, 7));
+      return [...set].sort();
+    }
+
+    function drawCreditDailyChart(txs, curPrefix) {
+      const months = getAvailableCreditMonths(txs);
+      if (!crSelectedMonth || !months.includes(crSelectedMonth)) crSelectedMonth = months[months.length - 1];
+      const sel = document.getElementById("crEvoMonth");
+      sel.innerHTML = months.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+      sel.value = crSelectedMonth;
+
+      const idxM = months.indexOf(crSelectedMonth);
+      document.getElementById("btnCrPrevMonth").disabled = idxM <= 0;
+      document.getElementById("btnCrNextMonth").disabled = idxM >= months.length - 1;
+
+      const [yr, mo] = crSelectedMonth.split("-").map(Number);
+      const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+      const monthTxs = txs.filter(t => (t.fecha || "").startsWith(crSelectedMonth));
+      const qv = t => t.totalAmount / Math.max(1, t.installments);
+
+      const peopleMap = new Map();
+      monthTxs.forEach(t => {
+        const key = `${t.person}|${t.isExtension ? "1" : "0"}`;
+        if (!peopleMap.has(key)) peopleMap.set(key, { key, person: t.person, isExt: t.isExtension });
+      });
+      const peopleList = [...peopleMap.values()].map((p, i) => ({
+        ...p,
+        color: PERSON_PALETTE[i % PERSON_PALETTE.length],
+        label: p.isExt ? `${esc(p.person)} (Ext.)` : `${esc(p.person)} (Titular)`
+      }));
+
+      document.getElementById("crEvoLegend").innerHTML =
+        `<span class="inline-flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-[#FF9500]"></span>Total mes</span>` +
+        peopleList.map(p => `<span class="inline-flex items-center gap-1.5"><span class="w-3 h-1 rounded" style="background:${p.color}"></span>${p.label}</span>`).join("") +
+        `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#FF3B30]"></span>Gasto diario</span>` +
+        `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#34C759]"></span>Crédito/Pago</span>`;
+
+      const series = [];
+      let cumTotal = 0;
+      const cumByPerson = Object.fromEntries(peopleList.map(p => [p.key, 0]));
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${crSelectedMonth}-${String(d).padStart(2, "0")}`;
+        const dayItems = monthTxs.filter(t => t.fecha === iso);
+        let daySpend = 0, dayCredit = 0;
+        dayItems.forEach(t => {
+          const v = qv(t);
+          if (v >= 0) daySpend += v; else dayCredit += Math.abs(v);
+          cumTotal += v;
+          const pk = `${t.person}|${t.isExtension ? "1" : "0"}`;
+          if (pk in cumByPerson) cumByPerson[pk] += v;
+        });
+        series.push({ day: d, iso, daySpend, dayCredit, cumTotal, cumPeople: { ...cumByPerson }, items: dayItems });
+      }
+
+      const canvas = document.getElementById("crEvoCanvas");
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      const dpr = window.devicePixelRatio || 1;
+      const W = rect.width, H = 310;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      const padL = 56, padR = 14, padT = 14, padB = 22;
+      const plotW = W - padL - padR;
+      const topH = (H - padT - padB) * 0.63;
+      const botY = padT + topH + 16;
+      const botH = (H - padT - padB) * 0.37 - 16;
+      const xFor = i => padL + (series.length <= 1 ? plotW / 2 : (i / (series.length - 1)) * plotW);
+
+      const allY = series.flatMap(s => [s.cumTotal, ...Object.values(s.cumPeople), 0]);
+      const yMin = Math.min(0, ...allY);
+      const yMax = Math.max(10, ...allY) * 1.12;
+      const yTop = v => padT + topH - ((v - yMin) / Math.max(1, yMax - yMin)) * topH;
+
+      ctx.strokeStyle = "rgba(128,128,128,0.2)"; ctx.fillStyle = "#8E8E93"; ctx.font = "11px sans-serif"; ctx.textAlign = "right";
+      for (let g = 0; g <= 3; g++) {
+        const v = yMin + (g / 3) * (yMax - yMin), y = yTop(v);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        const lbl = Math.abs(v) >= 1000 ? `$${(v / 1000).toFixed(1)}k` : `$${Math.round(v)}`;
+        ctx.fillText(lbl, padL - 6, y + 4);
+      }
+
+      ctx.beginPath();
+      series.forEach((s, i) => {
+        const x = xFor(i), y = yTop(s.cumTotal);
+        if (i === 0) ctx.moveTo(x, y); else { ctx.lineTo(x, yTop(series[i - 1].cumTotal)); ctx.lineTo(x, y); }
+      });
+      ctx.strokeStyle = "#FF9500"; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.lineTo(xFor(series.length - 1), yTop(0)); ctx.lineTo(xFor(0), yTop(0)); ctx.closePath();
+      ctx.fillStyle = "rgba(255,149,0,0.13)"; ctx.fill();
+
+      peopleList.forEach(p => {
+        ctx.beginPath(); ctx.strokeStyle = p.color; ctx.lineWidth = 2;
+        series.forEach((s, i) => {
+          const x = xFor(i), y = yTop(s.cumPeople[p.key]);
+          if (i === 0) ctx.moveTo(x, y); else { ctx.lineTo(x, yTop(series[i - 1].cumPeople[p.key])); ctx.lineTo(x, y); }
+        });
+        ctx.stroke();
+      });
+
+      const maxBar = Math.max(10, ...series.map(s => Math.max(s.daySpend, s.dayCredit)));
+      const zeroY = botY + botH / 2;
+      ctx.strokeStyle = "rgba(128,128,128,0.25)";
+      ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(W - padR, zeroY); ctx.stroke();
+
+      const bw = Math.max(4, Math.min(12, (plotW / Math.max(1, series.length)) * 0.62));
+      crDailyHitPoints = [];
+      series.forEach((s, i) => {
+        const x = xFor(i);
+        if (s.dayCredit > 0) {
+          const h = (s.dayCredit / maxBar) * (botH / 2 - 2);
+          ctx.fillStyle = "#34C759"; ctx.fillRect(x - bw / 2, zeroY - h, bw, h);
+        }
+        if (s.daySpend > 0) {
+          const h = (s.daySpend / maxBar) * (botH / 2 - 2);
+          ctx.fillStyle = "#FF3B30"; ctx.fillRect(x - bw / 2, zeroY, bw, h);
+        }
+        crDailyHitPoints.push({ x, curPrefix, ...s });
+      });
+
+      ctx.fillStyle = "#8E8E93"; ctx.textAlign = "center"; ctx.font = "11px sans-serif";
+      [1, 5, 10, 15, 20, 25, daysInMonth].forEach(d => {
+        if (d <= series.length) ctx.fillText(String(d).padStart(2, "0"), xFor(d - 1), H - 5);
+      });
+    }
+
+    function renderCreditConsolidated(txs, curPrefix) {
+      const qv = t => t.totalAmount / Math.max(1, t.installments);
+      const dates = txs.map(t => t.fecha).filter(Boolean).sort();
+      const maxIso = dates.length ? dates[dates.length - 1] : new Date().toISOString().slice(0, 10);
+      const minIso = dates.length ? dates[0] : addDays(maxIso, -90);
+
+      let fromIso = minIso, toIso = maxIso;
+      if (crCustomFrom || crCustomTo) {
+        fromIso = crCustomFrom || minIso;
+        toIso = crCustomTo || maxIso;
+      } else if (crSelectedPeriod === "1M") fromIso = addDays(maxIso, -30);
+      else if (crSelectedPeriod === "3M") fromIso = addDays(maxIso, -90);
+      else if (crSelectedPeriod === "6M") fromIso = addDays(maxIso, -180);
+      else if (crSelectedPeriod === "1Y") fromIso = addDays(maxIso, -365);
+
+      const inPeriod = txs.filter(t => t.fecha >= fromIso && t.fecha <= toIso);
+      const totalNet = inPeriod.reduce((a, t) => a + qv(t), 0);
+      const titTot = inPeriod.filter(t => !t.isExtension).reduce((a, t) => a + qv(t), 0);
+      const extTot = inPeriod.filter(t => t.isExtension).reduce((a, t) => a + qv(t), 0);
+
+      const monthsInRange = [...new Set(inPeriod.map(t => t.fecha.slice(0, 7)))].sort();
+      const mCount = Math.max(1, monthsInRange.length);
+      const avgMes = totalNet / mCount;
+
+      const byCat = {}, byPerson = {}, byCard = {};
+      inPeriod.forEach(t => {
+        const v = qv(t);
+        byCat[t.categoria] = (byCat[t.categoria] || 0) + v;
+        const pk = `${t.person}${t.isExtension ? " (Ext.)" : " (Titular)"}`;
+        byPerson[pk] = (byPerson[pk] || 0) + v;
+        const c = getCardById(t.cardId);
+        const ck = c ? `${c.bank} · ${c.name} (${c.currency})` : "Tarjeta";
+        byCard[ck] = (byCard[ck] || 0) + v;
+      });
+      const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
+
+      document.getElementById("crConsTotal").textContent = curPrefix + fmtMoney(totalNet);
+      document.getElementById("crConsRangeLbl").textContent = `${fromIso} → ${toIso}`;
+      document.getElementById("crConsAvg").textContent = curPrefix + fmtMoney(avgMes) + "/mes";
+      document.getElementById("crConsMonthsLbl").textContent = `${mCount} mes(es) con datos`;
+      const absBase = Math.abs(titTot) + Math.abs(extTot);
+      const pTit = absBase ? Math.round((Math.abs(titTot) / absBase) * 100) : 0;
+      const pExt = absBase ? 100 - pTit : 0;
+      document.getElementById("crConsSplit").textContent = `${pTit}% / ${pExt}%`;
+      document.getElementById("crConsSplitSub").textContent = `Tit: ${curPrefix}${fmtMoney(titTot)} · Ext: ${curPrefix}${fmtMoney(extTot)}`;
+      document.getElementById("crConsTopCat").textContent = topCat ? topCat[0] : "-";
+      document.getElementById("crConsTopCatVal").textContent = topCat ? curPrefix + fmtMoney(topCat[1]) : "$0.00";
+
+      const renderDict = (elId, obj) => {
+        const rows = Object.entries(obj).sort((a, b) => b[1] - a[1]);
+        const maxV = Math.max(1, ...rows.map(([, v]) => Math.abs(v)));
+        document.getElementById(elId).innerHTML = rows.map(([k, v]) => `
+          <div class="space-y-0.5">
+            <div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><b>${esc(curPrefix)}${fmtMoney(v)}</b></div>
+            <div class="w-full h-1.5 rounded-full apple-card overflow-hidden"><div style="width:${Math.min(100, (Math.abs(v) / maxV) * 100)}%;background:${v < 0 ? '#34C759' : '#007AFF'}" class="h-full"></div></div>
+          </div>
+        `).join("") || '<div class="fb-muted">Sin datos en el período.</div>';
+      };
+      renderDict("crConsByPerson", byPerson);
+      renderDict("crConsByCat", byCat);
+      renderDict("crConsByCard", byCard);
+
+      const canvas = document.getElementById("crPeriodCanvas");
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      const dpr = window.devicePixelRatio || 1;
+      const W = rect.width, H = 180;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+      if (!monthsInRange.length) return;
+
+      const mData = monthsInRange.map(m => {
+        const mt = inPeriod.filter(t => t.fecha.startsWith(m));
+        const tit = mt.filter(t => !t.isExtension).reduce((a, t) => a + Math.max(0, qv(t)), 0);
+        const ext = mt.filter(t => t.isExtension).reduce((a, t) => a + Math.max(0, qv(t)), 0);
+        return { m, tit, ext, tot: tit + ext };
+      });
+      const padL = 52, padR = 14, padT = 12, padB = 22;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxM = Math.max(10, ...mData.map(d => d.tot)) * 1.15;
+      const slot = plotW / mData.length;
+      const bw = Math.max(14, Math.min(44, slot * 0.55));
+
+      ctx.strokeStyle = "rgba(128,128,128,0.2)"; ctx.fillStyle = "#8E8E93"; ctx.font = "11px sans-serif"; ctx.textAlign = "right";
+      for (let g = 0; g <= 2; g++) {
+        const v = (g / 2) * maxM, y = padT + plotH - (v / maxM) * plotH;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillText(v >= 1000 ? `$${(v / 1000).toFixed(1)}k` : `$${Math.round(v)}`, padL - 6, y + 4);
+      }
+
+      ctx.textAlign = "center";
+      mData.forEach((d, i) => {
+        const cx = padL + slot * i + slot / 2;
+        const hTit = (d.tit / maxM) * plotH;
+        const hExt = (d.ext / maxM) * plotH;
+        const baseY = padT + plotH;
+        if (hTit > 0) { ctx.fillStyle = "#007AFF"; ctx.fillRect(cx - bw / 2, baseY - hTit, bw, hTit); }
+        if (hExt > 0) { ctx.fillStyle = "#AF52DE"; ctx.fillRect(cx - bw / 2, baseY - hTit - hExt, bw, hExt); }
+        ctx.fillStyle = "#8E8E93";
+        ctx.fillText(d.m, cx, H - 5);
+      });
+    }
+
+    const crEvoCanvasEl = document.getElementById("crEvoCanvas");
+    const crEvoTipEl = document.getElementById("crEvoTooltip");
+    crEvoCanvasEl.addEventListener("mousemove", e => {
+      const rect = crEvoCanvasEl.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      let best = null, bestD = 18;
+      for (const hp of crDailyHitPoints) { const d = Math.abs(hp.x - mx); if (d < bestD) { bestD = d; best = hp; } }
+      if (best) {
+        const itemsHtml = best.items.slice(0, 4).map(t => {
+          const v = t.totalAmount / Math.max(1, t.installments);
+          return `<div class="truncate">${esc(t.descripcion)} (${esc(t.person)}): <b>${esc(best.curPrefix)}${fmtMoney(v)}</b></div>`;
+        }).join("") || '<div class="fb-muted">Sin movimientos este día</div>';
+        crEvoTipEl.innerHTML = `<div class="font-bold mb-1">${esc(best.iso)}</div>` +
+          `<div class="text-[#FF9500] mb-1">Acumulado mes: <b>${esc(best.curPrefix)}${fmtMoney(best.cumTotal)}</b></div>` +
+          itemsHtml;
+        crEvoTipEl.style.left = Math.min(rect.width - 220, Math.max(8, mx + 12)) + "px";
+        crEvoTipEl.style.top = "10px";
+        crEvoTipEl.classList.remove("hidden");
+      } else crEvoTipEl.classList.add("hidden");
+    });
+    crEvoCanvasEl.addEventListener("mouseleave", () => crEvoTipEl.classList.add("hidden"));
+
+    document.getElementById("crEvoMonth").addEventListener("change", e => { crSelectedMonth = e.target.value; renderCredito(); });
+    document.getElementById("btnCrPrevMonth").addEventListener("click", () => {
+      const ms = getAvailableCreditMonths(creditState.txs);
+      const i = ms.indexOf(crSelectedMonth);
+      if (i > 0) { crSelectedMonth = ms[i - 1]; renderCredito(); }
+    });
+    document.getElementById("btnCrNextMonth").addEventListener("click", () => {
+      const ms = getAvailableCreditMonths(creditState.txs);
+      const i = ms.indexOf(crSelectedMonth);
+      if (i >= 0 && i < ms.length - 1) { crSelectedMonth = ms[i + 1]; renderCredito(); }
+    });
+    document.querySelectorAll(".cr-period-btn").forEach(btn => btn.addEventListener("click", () => {
+      crSelectedPeriod = btn.dataset.crp;
+      crCustomFrom = ""; crCustomTo = "";
+      document.getElementById("crDateFrom").value = "";
+      document.getElementById("crDateTo").value = "";
+      document.querySelectorAll(".cr-period-btn").forEach(b => { b.classList.remove("pill-active"); b.classList.add("fb-muted"); });
+      btn.classList.add("pill-active"); btn.classList.remove("fb-muted");
+      renderCredito();
+    }));
+    document.getElementById("crDateFrom").addEventListener("change", e => { crCustomFrom = e.target.value; renderCredito(); });
+    document.getElementById("crDateTo").addEventListener("change", e => { crCustomTo = e.target.value; renderCredito(); });
+
+    // ==================== MOTOR DE PATRONES Y DÓNDE AHORRAR ====================
+    let patScope = "ALL";
+    const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+    function renderPatrones() {
+      applyThemeVars();
+      const items = [];
+      if (patScope === "ALL" || patScope === "DEBIT") {
+        enrichTxs().forEach(t => {
+          if (!t.es_interno && t.monto < 0) {
+            items.push({ source: "Débito", currency: "AUD", fecha: t.fecha, descripcion: t.descripcion, amount: Math.abs(t.monto), cat: t.categoria });
+          }
+        });
+      }
+      if (patScope === "ALL" || patScope === "CREDIT") {
+        creditState.txs.forEach(t => {
+          const v = t.totalAmount / Math.max(1, t.installments);
+          if (v > 0) {
+            const c = getCardById(t.cardId);
+            items.push({
+              source: "Crédito", currency: c ? c.currency : "USD", fecha: t.fecha,
+              descripcion: t.descripcion, amount: v, cat: t.categoria,
+              installments: t.installments, currentInst: t.currentInst, person: t.person, isExt: t.isExtension
+            });
+          }
+        });
+      }
+
+      document.getElementById("patTxCountBadge").textContent = `${items.length} gastos analizados`;
+
+      const dayStats = WEEKDAYS.map(name => ({ name, count: 0, sum: 0 }));
+      items.forEach(it => {
+        const d = new Date(it.fecha + "T12:00:00Z");
+        if (!Number.isNaN(d.getTime())) {
+          const idx = (d.getUTCDay() + 6) % 7;
+          dayStats[idx].count += 1;
+          dayStats[idx].sum += it.amount;
+        }
+      });
+      const peak = [...dayStats].sort((a, b) => b.count - a.count || b.sum - a.sum)[0];
+      const wkndCount = dayStats[5].count + dayStats[6].count;
+      const wkndPct = items.length ? Math.round((wkndCount / items.length) * 100) : 0;
+
+      document.getElementById("patPeakDay").textContent = peak && peak.count ? peak.name : "-";
+      document.getElementById("patPeakDaySub").textContent = peak && peak.count ? `${peak.count} gastos · ${wkndPct}% en fin de semana` : "Sin datos suficientes";
+
+      const isAnt = it => (it.currency === "ARS" ? it.amount < 15000 : it.amount < 15);
+      const ants = items.filter(isAnt);
+      const antNonArs = ants.filter(x => x.currency !== "ARS").reduce((a, x) => a + x.amount, 0);
+      document.getElementById("patAntCount").textContent = `${ants.length} compras`;
+      document.getElementById("patAntSub").textContent = antNonArs > 0 ? `${fmtMoney(antNonArs)} en compras chicas` : "Bajo control";
+
+      const normKey = s => String(s || "").toUpperCase().replace(/[^A-Z0-9./* ]/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 2).join(" ");
+      const byMerch = {};
+      items.forEach(it => {
+        const k = normKey(it.descripcion);
+        if (!byMerch[k]) byMerch[k] = { name: k, count: 0, sum: 0, currency: it.currency, source: it.source };
+        byMerch[k].count += 1;
+        byMerch[k].sum += it.amount;
+      });
+      const repeated = Object.values(byMerch).filter(m => m.count >= 2 || /apple\.com|netflix|spotify|sigmaterminal|comision|telegram/i.test(m.name)).sort((a, b) => b.count - a.count || b.sum - a.sum);
+      const feesAndInst = items.filter(it => /comision|fee|overdraw|rg\s*5617/i.test(it.descripcion) || (it.installments && it.installments > 1));
+
+      document.getElementById("patRecCount").textContent = `${repeated.length} detectados`;
+      document.getElementById("patRecSub").textContent = `${feesAndInst.length} comisiones/cuotas activas`;
+
+      const opps = [];
+      const sumRe = (re, curFilter = null) => items
+        .filter(it => re.test(it.descripcion) && (!curFilter || it.currency === curFilter))
+        .reduce((a, it) => a + it.amount, 0);
+
+      const feeArs = sumRe(/comision\s+gold|comision/i, "ARS");
+      if (feeArs > 0) opps.push({ icon: "🏦", title: "Bonificar comisión de tarjeta (ARS)", cur: "ARS ", save: feeArs, detail: `Pagaste ARS ${fmtMoney(feeArs)} en comisiones. Pedir bonificación por paquete/sueldo ahorra hasta 100% (estimación).` });
+      const feeFx = sumRe(/international\s+purchase\s+fee|overdraw\s+fee/i);
+      if (feeFx > 0) opps.push({ icon: "🌍", title: "Evitar comisiones internacionales / sobregiro", cur: "AUD ", save: feeFx, detail: `Detectamos ${fmtMoney(feeFx)} en recargos bancarios evitables con tarjeta sin FX y alerta de saldo (estimación).` });
+      const appleUsd = sumRe(/apple\.com\/bill/i, "USD");
+      if (appleUsd > 0) {
+        const cnt = items.filter(it => /apple\.com\/bill/i.test(it.descripcion)).length;
+        opps.push({ icon: "📱", title: "Auditar cargos repetidos de Apple", cur: "USD ", save: appleUsd * 0.35, detail: `Hay ${cnt} cobros de APPLE.COM/BILL (${fmtMoney(appleUsd)} USD). Revisar suscripciones en desuso ahorra ~35% (estimación).` });
+      }
+      const appsOther = sumRe(/sigmaterminal|netflix|spotify|chatgpt|openai|claude|tradingview/i);
+      if (appsOther > 0) opps.push({ icon: "💻", title: "Revisar apps y suscripciones digitales", cur: "AUD ", save: appsOther * 0.25, detail: `Gastás ${fmtMoney(appsOther)} en servicios digitales. Pausar los no usados ahorra ~25% (estimación).` });
+      const superVal = sumRe(/woolworths|coles|grocer|ezymart/i);
+      if (superVal > 0) opps.push({ icon: "🛒", title: "Migrar parte del súper a opciones económicas", cur: "AUD ", save: superVal * 0.15, detail: `Gastás ${fmtMoney(superVal)} en cadenas tradicionales. Pasar compras base a ALDI/mayorista ahorra ~15% (estimación).` });
+      const dineVal = sumRe(/sushi|treehouse|yoflo|bread|cafe|coffee|ubereats|asado/i);
+      if (dineVal > 0) opps.push({ icon: "🍽️", title: "Reducir salidas y comida para llevar", cur: "AUD ", save: dineVal * 0.25, detail: `Sumás ${fmtMoney(dineVal)} en takeaway y salidas. Recortar un 25% libera caja (estimación).` });
+      const fuelVal = sumRe(/shell|united petroleum|reddy express|bp|ampol|fuel/i);
+      if (fuelVal > 0) opps.push({ icon: "⛽", title: "Optimizar carga de combustible", cur: "AUD ", save: fuelVal * 0.10, detail: `Gastás ${fmtMoney(fuelVal)} en combustible. Cargar con apps de precios ahorra ~10% (estimación).` });
+      if (ants.length >= 2 && antNonArs > 0) opps.push({ icon: "☕", title: "Recortar gastos hormiga (<$15)", cur: "", save: antNonArs * 0.30, detail: `Tuviste ${ants.length} compras chicas. Limitar un 30% de compras impulsivas suma ahorro constante (estimación).` });
+
+      const saveNonArs = opps.filter(o => o.cur !== "ARS ").reduce((a, o) => a + o.save, 0);
+      const saveArs = opps.filter(o => o.cur === "ARS ").reduce((a, o) => a + o.save, 0);
+      document.getElementById("patSaveTotal").textContent =
+        saveArs > 0 && saveNonArs > 0 ? `${fmtMoney(saveNonArs)} + ARS ${fmtMoney(saveArs)}` : (saveArs > 0 ? `ARS ${fmtMoney(saveArs)}` : fmtMoney(saveNonArs));
+
+      document.getElementById("patSavingsGrid").innerHTML = opps.map(o => `
+        <div class="rounded-2xl p-3.5 apple-card space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-xs sm:text-sm">${o.icon} ${esc(o.title)}</span>
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#34C759] tabular-nums shrink-0">+${esc(o.cur)}${fmtMoney(o.save)}</span>
+          </div>
+          <p class="text-xs fb-muted">${esc(o.detail)}</p>
+        </div>
+      `).join("") || '<div class="text-xs fb-muted p-4 apple-card rounded-2xl">Cargá más movimientos para detectar oportunidades de ahorro.</div>';
+
+      const insights = [];
+      if (peak && peak.count) insights.push(`📅 Tu día más activo es <b>${esc(peak.name)}</b> (${peak.count} compras) y el <b>${wkndPct}%</b> de tus gastos ocurren sábado/domingo.`);
+      if (repeated.length) insights.push(`🔁 El comercio/servicio más repetido es <b>${esc(repeated[0].name)}</b> (${repeated[0].count} veces).`);
+      if (feeArs > 0 || feeFx > 0) insights.push(`⚠️ Hay <b>comisiones evitables</b> detectadas (revisá comisiones de tarjeta y recargos internacionales).`);
+      const instCount = items.filter(it => it.installments && it.installments > 1).length;
+      if (instCount > 0) insights.push(`📆 Tenés <b>${instCount} compra(s) en cuotas</b> que siguen impactando próximos resúmenes.`);
+      document.getElementById("patInsightsList").innerHTML = insights.map(s => `<div class="p-2.5 rounded-xl fb-input">${s}</div>`).join("") || '<div class="fb-muted">Sin patrones destacados aún.</div>';
+
+      document.getElementById("patTopRepeatList").innerHTML = repeated.slice(0, 6).map(m =>
+        `<div class="flex justify-between gap-2 p-2 rounded-lg fb-input"><span class="truncate"><b>${esc(m.name)}</b> · ${m.count}x (${esc(m.source)})</span><b>${esc(m.currency)} ${fmtMoney(m.sum)}</b></div>`
+      ).join("") || '<div class="fb-muted">Sin comercios repetidos detectados.</div>';
+
+      document.getElementById("patFeesList").innerHTML = feesAndInst.map(it =>
+        `<div class="flex justify-between gap-2 p-2 rounded-lg fb-input"><span class="truncate">${esc(it.fecha)} · ${esc(it.descripcion)}${it.installments > 1 ? ` (Cuota ${it.currentInst}/${it.installments})` : ""}</span><b class="text-[#FF9500]">${esc(it.currency)} ${fmtMoney(it.amount)}</b></div>`
+      ).join("") || '<div class="fb-muted">Sin comisiones ni cuotas detectadas.</div>';
+
+      requestAnimationFrame(() => {
+        const canvas = document.getElementById("patWeekdayCanvas");
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width) return;
+        const dpr = window.devicePixelRatio || 1;
+        const W = rect.width, H = 200;
+        canvas.width = W * dpr; canvas.height = H * dpr;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, W, H);
+        const padL = 32, padR = 12, padT = 16, padB = 24;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const maxC = Math.max(1, ...dayStats.map(d => d.count));
+        const slot = plotW / 7, bw = Math.min(36, slot * 0.55);
+
+        ctx.strokeStyle = "rgba(128,128,128,0.2)";
+        ctx.beginPath(); ctx.moveTo(padL, padT + plotH); ctx.lineTo(W - padR, padT + plotH); ctx.stroke();
+
+        dayStats.forEach((d, i) => {
+          const cx = padL + slot * i + slot / 2;
+          const h = (d.count / maxC) * (plotH - 12);
+          ctx.fillStyle = (i >= 5) ? "#FF9500" : "#007AFF";
+          if (h > 0) ctx.fillRect(cx - bw / 2, padT + plotH - h, bw, h);
+          ctx.fillStyle = "#8E8E93"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText(d.name, cx, H - 6);
+          if (d.count > 0) ctx.fillText(String(d.count), cx, padT + plotH - h - 4);
+        });
+      });
+    }
+
+    // Eventos de cambio de rama y controles de Crédito / Patrones
     document.getElementById("tabDebito").addEventListener("click", () => switchBranch("debito"));
     document.getElementById("tabCredito").addEventListener("click", () => switchBranch("credito"));
+    document.getElementById("tabPatrones").addEventListener("click", () => switchBranch("patrones"));
+    document.querySelectorAll(".p-scope-btn").forEach(btn => btn.addEventListener("click", () => {
+      patScope = btn.dataset.pscope;
+      document.querySelectorAll(".p-scope-btn").forEach(b => { b.classList.remove("pill-active"); b.classList.add("fb-muted"); });
+      btn.classList.add("pill-active"); btn.classList.remove("fb-muted");
+      renderPatrones();
+    }));
 
     ["crFilterBank", "crFilterCard", "crFilterPerson", "crFilterCurrency"].forEach(id => {
       document.getElementById(id).addEventListener("change", renderCredito);
