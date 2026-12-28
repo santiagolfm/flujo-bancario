@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <title>Flujo bancario</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -26,6 +29,7 @@
     .pill-active { background: #007AFF !important; color: #FFFFFF !important; }
     details summary::-webkit-details-marker { display: none; }
     canvas { touch-action: pan-y; }
+    body.privacy-blur .tabular-nums { filter: blur(6px); user-select: none; transition: filter 0.15s ease; }
   </style>
 </head>
 <body class="fb-surface antialiased m-0 p-0 transition-colors duration-150">
@@ -44,16 +48,23 @@
         </div>
         <div>
           <label class="block font-semibold mb-1">Contraseña</label>
-          <input id="authPass" type="password" required autocomplete="current-password" placeholder="Tu contraseña" class="w-full px-3.5 py-2.5 rounded-xl fb-input text-sm" />
+          <input id="authPass" type="password" required autocomplete="current-password" placeholder="Mínimo 8 caracteres" class="w-full px-3.5 py-2.5 rounded-xl fb-input text-sm" />
+        </div>
+        <div id="authConfirmWrap" class="hidden">
+          <label class="block font-semibold mb-1">Confirmar contraseña</label>
+          <input id="authPassConfirm" type="password" autocomplete="new-password" placeholder="Repetí tu contraseña" class="w-full px-3.5 py-2.5 rounded-xl fb-input text-sm" />
         </div>
         <div id="authErr" class="hidden text-[#FF3B30] font-semibold"></div>
         <button id="authSubmitBtn" type="submit" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-[#007AFF] text-white hover:opacity-90 transition cursor-pointer">
           Iniciar sesión
         </button>
       </form>
-      <p id="authHint" class="text-[11px] fb-muted text-center">
-        Tus datos bancarios nunca salen de tu navegador (se guardan localmente en tu dispositivo).
-      </p>
+      <div class="pt-2 border-t border-[var(--fb-border,var(--border))] space-y-1.5 text-center">
+        <div class="text-[11px] font-semibold text-[#34C759]">🔒 Cifrado local AES-256-GCM · PBKDF2 · Sin servidores</div>
+        <p id="authHint" class="text-[11px] fb-muted">
+          Tus datos bancarios se cifran con tu contraseña en este dispositivo y nunca se envían a internet.
+        </p>
+      </div>
     </div>
   </div>
 
@@ -106,7 +117,13 @@
             Vaciar gastos
           </button>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnPrivacyBlur" title="Ocultar / mostrar montos" class="px-3 py-2 rounded-xl text-xs font-semibold apple-card hover:opacity-90 transition cursor-pointer">
+            👁️ Ocultar
+          </button>
+          <button id="btnOpenSecurity" title="Seguridad y respaldo cifrado" class="px-3 py-2 rounded-xl text-xs font-semibold apple-card hover:opacity-90 transition cursor-pointer">
+            🔒 Seguridad
+          </button>
           <button id="btnThemeToggle" class="px-3 py-2 rounded-xl text-xs font-semibold apple-card hover:opacity-90 transition cursor-pointer">
             🌙 Noche
           </button>
@@ -625,6 +642,43 @@
     </div>
   </div>
 
+  <!-- MODAL: SEGURIDAD Y RESPALDO CIFRADO -->
+  <div id="securityModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl p-5 apple-card space-y-4 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">🔒 Seguridad y bóveda cifrada</h3>
+        <button id="btnCloseSecurity" class="text-sm px-2 py-1 rounded-lg cursor-pointer">✕</button>
+      </div>
+      <div class="p-3 rounded-xl fb-input space-y-1">
+        <div class="font-bold text-[#34C759]">Estado: Bóveda cifrada activa (AES-256-GCM)</div>
+        <div class="fb-muted">• Cifrado PBKDF2-SHA256 (210.000 iteraciones) + IV aleatorio en cada guardado.</div>
+        <div class="fb-muted">• Bloqueo automático tras 10 min de inactividad o al cerrar la pestaña.</div>
+        <div class="fb-muted">• Política CSP estricta (<code>connect-src 'none'</code>): cero envío de datos a terceros.</div>
+      </div>
+
+      <div class="space-y-2 pt-1 border-t border-[var(--fb-border,var(--border))]">
+        <div class="font-bold">Respaldo cifrado (para pasar datos entre PC y celular)</div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnExportVault" class="flex-1 py-2 px-3 rounded-xl font-semibold bg-[#007AFF] text-white cursor-pointer">
+            ⬇ Exportar respaldo cifrado
+          </button>
+          <label class="flex-1 py-2 px-3 rounded-xl font-semibold fb-input text-center cursor-pointer">
+            ⬆ Importar respaldo
+            <input id="inpImportVault" type="file" accept=".json,.enc" class="hidden" />
+          </label>
+        </div>
+        <div id="secBackupMsg" class="hidden font-semibold text-[#34C759]"></div>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-[var(--fb-border,var(--border))]">
+        <div class="font-bold text-[#FF3B30]">Zona de limpieza (equipo compartido)</div>
+        <button id="btnWipeVault" class="w-full py-2 rounded-xl font-semibold border border-[#FF3B30]/40 text-[#FF3B30] hover:bg-[#FF3B30]/10 transition cursor-pointer">
+          Borrar todos los datos y credenciales de este navegador
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: CARGAR EXTRACTO CSV -->
   <div id="uploadModal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
     <div class="w-full max-w-lg rounded-2xl p-5 apple-card space-y-3">
@@ -712,6 +766,9 @@
   </div>
 
   <script>
+    function esc(v) {
+      return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
     const BASE_CATEGORIES = [
       "Sueldo", "Inversiones", "Supermercado y ocio", "Transporte y combustible",
       "Alojamiento", "Servicios y apps", "Compra de auto", "Otros ingresos", "Otros egresos"
@@ -1250,7 +1307,7 @@
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-8 h-8 rounded-lg apple-card grid place-items-center shrink-0">${t.icono}</div>
             <div class="min-w-0">
-              <div class="text-xs font-semibold truncate">${t.descripcion}</div>
+              <div class="text-xs font-semibold truncate">${esc(t.descripcion)}</div>
               <div class="text-xs fb-muted">${t.fecha} · ${t.categoria}</div>
             </div>
           </div>
@@ -1271,7 +1328,7 @@
       document.getElementById("txTableBody").innerHTML = filtered.slice(0, 80).map(t => `
         <tr>
           <td class="py-2 pr-3">${t.fecha}</td>
-          <td class="py-2 pr-3 font-medium">${t.icono} ${t.descripcion}</td>
+          <td class="py-2 pr-3 font-medium">${t.icono} ${esc(t.descripcion)}</td>
           <td class="py-2 pr-3 fb-muted">${t.categoria}</td>
           <td class="py-2 pr-3 text-right font-semibold ${t.monto >= 0 ? 'text-[#34C759]' : 'text-[#FF3B30]'}">${fmtMoney(t.monto, true)}</td>
           <td class="py-2 text-right">${fmtMoney(t.balance)}</td>
@@ -1308,7 +1365,7 @@
       const trs = txs.filter(t => t.es_interno).reverse();
       document.getElementById("transfersList").innerHTML = trs.map(t => `
         <div class="flex items-center justify-between py-1.5 px-2.5 rounded-lg fb-input">
-          <span>${t.fecha} · ${t.descripcion}</span>
+          <span>${t.fecha} · ${esc(t.descripcion)}</span>
           <span class="font-bold text-[#AF52DE] tabular-nums">${fmtMoney(Math.abs(t.monto))}</span>
         </div>
       `).join("");
@@ -1356,7 +1413,7 @@
       let best = null, bestDist = 22;
       for (const hp of chartHitPoints) { const d = Math.abs(hp.x - mx); if (d < bestDist) { bestDist = d; best = hp; } }
       if (best) {
-        const items = best.txs.slice(0, 4).map(t => `<div class="truncate">${t.descripcion}: <b>${fmtMoney(t.monto, true)}</b></div>`).join("");
+        const items = best.txs.slice(0, 4).map(t => `<div class="truncate">${esc(t.descripcion)}: <b>${fmtMoney(t.monto, true)}</b></div>`).join("");
         tooltip.innerHTML = `<div class="font-bold mb-1">${state.granularity}: ${best.label}</div><div class="text-[#34C759]">Ingresos: ${fmtMoney(best.ing)}</div><div class="text-[#FF3B30] mb-1">Egresos: ${fmtMoney(best.egr)}</div>${items}`;
         tooltip.style.left = Math.min(rect.width - 220, Math.max(8, mx + 12)) + "px";
         tooltip.style.top = "12px";
@@ -1473,21 +1530,13 @@
         (breaks ? `<div class="text-[#FF9500] font-semibold">⚠️ Aviso: se detectaron ${breaks} salto(s) de saldo (puede faltar un extracto).</div>` : `<div class="text-[#34C759]">✓ Todos los saldos encadenan correctamente.</div>`);
       sum.classList.remove("hidden");
       const prev = document.getElementById("uploadPreview");
-      prev.innerHTML = nuevos.slice(0, 8).map(t => `<div class="flex justify-between py-0.5"><span>${t.fecha} · ${t.descripcion}</span><b>${fmtMoney(t.monto, true)}</b></div>`).join("") || "<div>Sin movimientos nuevos.</div>";
+      prev.innerHTML = nuevos.slice(0, 8).map(t => `<div class="flex justify-between py-0.5"><span>${t.fecha} · ${esc(t.descripcion)}</span><b>${fmtMoney(t.monto, true)}</b></div>`).join("") || "<div>Sin movimientos nuevos.</div>";
       prev.classList.remove("hidden");
       document.getElementById("btnConfirmUpload").classList.toggle("hidden", nuevos.length === 0);
     });
 
-    const DEBIT_STORAGE_KEY = "flujo_debito_v1";
     function saveDebitState() {
-      try {
-        localStorage.setItem(DEBIT_STORAGE_KEY, JSON.stringify({
-          bankName: state.bankName, investId: state.investId, txs: state.txs,
-          investInterests: state.investInterests, realInvestOverride: state.realInvestOverride,
-          merchantOverrides: state.merchantOverrides, txOverrides: state.txOverrides,
-          customCategories: state.customCategories, budgets: state.budgets
-        }));
-      } catch (e) {}
+      if (typeof saveEncryptedVault === "function") saveEncryptedVault();
     }
     document.getElementById("btnConfirmUpload").addEventListener("click", () => {
       state.txs = [...state.txs, ...pendingUpload].sort((a,b)=>a.fecha.localeCompare(b.fecha));
@@ -1608,7 +1657,7 @@
     })();
 
     function saveCreditState() {
-      try { localStorage.setItem(CREDIT_STORAGE_KEY, JSON.stringify(creditState)); } catch (e) {}
+      if (typeof saveEncryptedVault === "function") saveEncryptedVault();
     }
 
     function fmtCur(v, currency = "") {
@@ -1627,7 +1676,7 @@
         ...(card.extensions || []).map(e => ({
           person: e.person,
           isExtension: true,
-          label: `${e.person} (Extensión${e.last4 ? " ··" + e.last4 : ""})`
+          label: `${esc(e.person)} (Extensión${e.last4 ? " ··" + e.last4 : ""})`
         }))
       ];
     }
@@ -1654,7 +1703,7 @@
       const card = getCardById(cardId);
       const people = getPeopleForCard(card);
       document.getElementById(personSelectId).innerHTML = people
-        .map(p => `<option value="${p.person}|${p.isExtension ? "1" : "0"}">${p.label}</option>`)
+        .map(p => `<option value="${esc(p.person)}|${p.isExtension ? "1" : "0"}">${p.label}</option>`)
         .join("");
     }
 
@@ -1667,7 +1716,7 @@
       wrap.innerHTML = creditState.cards.map(c => {
         const exts = (c.extensions || []).map(e => `
           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#AF52DE]/15 text-[#AF52DE] font-semibold">
-            Ext: ${e.person}${e.last4 ? " ··" + e.last4 : ""}
+            Ext: ${esc(e.person)}${e.last4 ? " ··" + e.last4 : ""}
             <button data-del-ext="${c.id}|${e.id}" class="ml-0.5 hover:opacity-70 cursor-pointer" title="Quitar extensión">✕</button>
           </span>
         `).join("");
@@ -1675,13 +1724,13 @@
           <div class="p-3 rounded-xl fb-input space-y-2">
             <div class="flex items-start justify-between gap-2">
               <div>
-                <div class="font-bold">${c.bank} · ${c.name} ${c.last4 ? "··" + c.last4 : ""} <span class="fb-muted font-normal">(${c.currency})</span></div>
-                <div class="fb-muted">Titular: <b>${c.holder}</b> · Límite: ${fmtCur(c.limit, c.currency)} · Cierre día ${c.closeDay} · Vence día ${c.dueDay}</div>
+                <div class="font-bold">${esc(c.bank)} · ${esc(c.name)} ${c.last4 ? "··" + c.last4 : ""} <span class="fb-muted font-normal">(${c.currency})</span></div>
+                <div class="fb-muted">Titular: <b>${esc(c.holder)}</b> · Límite: ${fmtCur(c.limit, c.currency)} · Cierre día ${c.closeDay} · Vence día ${c.dueDay}</div>
               </div>
               <button data-del-card="${c.id}" class="text-[#FF3B30] font-semibold hover:underline cursor-pointer">Eliminar</button>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#34C759] font-semibold">Titular: ${c.holder}</span>
+              <span class="px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#34C759] font-semibold">Titular: ${esc(c.holder)}</span>
               ${exts}
             </div>
             <div class="flex flex-wrap gap-1.5 pt-1">
@@ -1754,7 +1803,7 @@
 
       const prevB = fBank.value, prevC = fCard.value, prevP = fPerson.value, prevM = fCur.value;
       fBank.innerHTML = '<option value="Todos">Todos los bancos</option>' + banks.map(b => `<option value="${b}">${b}</option>`).join("");
-      fCard.innerHTML = '<option value="Todas">Todas las tarjetas</option>' + creditState.cards.map(c => `<option value="${c.id}">${c.bank} · ${c.name} (${c.currency})</option>`).join("");
+      fCard.innerHTML = '<option value="Todas">Todas las tarjetas</option>' + creditState.cards.map(c => `<option value="${c.id}">${esc(c.bank)} · ${esc(c.name)} (${c.currency})</option>`).join("");
       fPerson.innerHTML = '<option value="Todas">Titular y extensiones</option>' + [...peopleSet].map(p => `<option value="${p}">${p}</option>`).join("");
       fCur.innerHTML = '<option value="Todas">Todas las monedas</option>' + currencies.map(m => `<option value="${m}">${m}</option>`).join("");
 
@@ -1826,13 +1875,13 @@
         }, 0);
         const pct = c.limit > 0 ? Math.min(100, (deudaComp / c.limit) * 100) : 0;
         const barCol = pct >= 85 ? "#FF3B30" : (pct >= 60 ? "#FF9500" : "#34C759");
-        const extBadges = (c.extensions || []).map(e => `<span class="px-2 py-0.5 rounded-full bg-[#AF52DE]/15 text-[#AF52DE] font-semibold">Ext: ${e.person}</span>`).join("");
+        const extBadges = (c.extensions || []).map(e => `<span class="px-2 py-0.5 rounded-full bg-[#AF52DE]/15 text-[#AF52DE] font-semibold">Ext: ${esc(e.person)}</span>`).join("");
         return `
           <div class="rounded-2xl p-4 apple-card space-y-2.5">
             <div class="flex items-start justify-between gap-2">
               <div>
-                <div class="text-xs font-bold uppercase tracking-wide text-[#007AFF]">${c.bank}</div>
-                <div class="text-sm font-bold">${c.name} ${c.last4 ? "··" + c.last4 : ""}</div>
+                <div class="text-xs font-bold uppercase tracking-wide text-[#007AFF]">${esc(c.bank)}</div>
+                <div class="text-sm font-bold">${esc(c.name)} ${c.last4 ? "··" + c.last4 : ""}</div>
               </div>
               <span class="px-2 py-0.5 rounded-lg fb-input text-xs font-bold">${c.currency}</span>
             </div>
@@ -1854,7 +1903,7 @@
               <span>${pct.toFixed(0)}% cupo</span>
             </div>
             <div class="flex flex-wrap gap-1.5 text-xs pt-0.5">
-              <span class="px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#34C759] font-semibold">Titular: ${c.holder}</span>
+              <span class="px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#34C759] font-semibold">Titular: ${esc(c.holder)}</span>
               ${extBadges}
             </div>
           </div>
@@ -1865,7 +1914,7 @@
       const byPerson = {};
       filteredTxs.forEach(t => {
         const card = getCardById(t.cardId);
-        const key = `${t.person}|${t.isExtension ? "1" : "0"}`;
+        const key = `${esc(t.person)}|${t.isExtension ? "1" : "0"}`;
         if (!byPerson[key]) byPerson[key] = { person: t.person, isExtension: t.isExtension, total: 0, count: 0, byCard: {} };
         const qv = cuotaVal(t);
         byPerson[key].total += qv;
@@ -1880,7 +1929,7 @@
           <div class="rounded-2xl p-3.5 apple-card space-y-1.5 text-xs">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
-                <span class="font-bold text-sm">${p.person}</span>
+                <span class="font-bold text-sm">${esc(p.person)}</span>
                 <span class="px-2 py-0.5 rounded-full font-semibold ${p.isExtension ? 'bg-[#AF52DE]/15 text-[#AF52DE]' : 'bg-[#34C759]/15 text-[#34C759]'}">
                   ${p.isExtension ? 'Extensión' : 'Titular'}
                 </span>
@@ -1922,11 +1971,11 @@
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-8 h-8 rounded-lg apple-card grid place-items-center shrink-0">${ICONS[t.categoria] || "💳"}</div>
               <div class="min-w-0 space-y-0.5">
-                <div class="text-xs font-semibold truncate">${t.descripcion}</div>
+                <div class="text-xs font-semibold truncate">${esc(t.descripcion)}</div>
                 <div class="flex flex-wrap items-center gap-1.5 text-xs fb-muted">
                   <span>${t.fecha}</span>
                   <span>· ${card ? card.bank + " " + card.name : "Tarjeta"}</span>
-                  <span class="px-1.5 py-0.5 rounded-full font-semibold ${t.isExtension ? 'bg-[#AF52DE]/15 text-[#AF52DE]' : 'bg-[#34C759]/15 text-[#34C759]'}">${t.person}${t.isExtension ? ' (Ext.)' : ''}</span>
+                  <span class="px-1.5 py-0.5 rounded-full font-semibold ${t.isExtension ? 'bg-[#AF52DE]/15 text-[#AF52DE]' : 'bg-[#34C759]/15 text-[#34C759]'}">${esc(t.person)}${t.isExtension ? ' (Ext.)' : ''}</span>
                   ${instBadge}
                 </div>
               </div>
@@ -1949,8 +1998,8 @@
           <tr>
             <td class="py-2 pr-3">${t.fecha}</td>
             <td class="py-2 pr-3">${card ? card.bank + " · " + card.name : "-"}</td>
-            <td class="py-2 pr-3">${t.person}${t.isExtension ? " (Ext.)" : " (Titular)"}</td>
-            <td class="py-2 pr-3 font-medium">${ICONS[t.categoria] || "💳"} ${t.descripcion}</td>
+            <td class="py-2 pr-3">${esc(t.person)}${t.isExtension ? " (Ext.)" : " (Titular)"}</td>
+            <td class="py-2 pr-3 font-medium">${ICONS[t.categoria] || "💳"} ${esc(t.descripcion)}</td>
             <td class="py-2 pr-3">${t.currentInst}/${t.installments}</td>
             <td class="py-2 pr-3 text-right font-bold text-[#FF3B30]">-${fmtCur(cuotaVal(t), cur)}</td>
             <td class="py-2 text-right"><button data-del-crtx="${t.id}" class="text-[#FF3B30] cursor-pointer">Borrar</button></td>
@@ -1989,7 +2038,7 @@
     const newCreditTxModal = document.getElementById("newCreditTxModal");
     function openNewCreditTxModal() {
       const sel = document.getElementById("crTxCardSel");
-      sel.innerHTML = creditState.cards.map(c => `<option value="${c.id}">${c.bank} · ${c.name} (${c.currency})</option>`).join("");
+      sel.innerHTML = creditState.cards.map(c => `<option value="${c.id}">${esc(c.bank)} · ${esc(c.name)} (${c.currency})</option>`).join("");
       populatePersonSelect("crTxCardSel", "crTxPersonSel");
       newCreditTxModal.classList.remove("hidden");
     }
@@ -2066,7 +2115,7 @@
     const creditCsvModal = document.getElementById("creditCsvModal");
     document.getElementById("btnOpenCreditCsv").addEventListener("click", () => {
       const sel = document.getElementById("crCsvCardSel");
-      sel.innerHTML = creditState.cards.map(c => `<option value="${c.id}">${c.bank} · ${c.name} (${c.currency})</option>`).join("");
+      sel.innerHTML = creditState.cards.map(c => `<option value="${c.id}">${esc(c.bank)} · ${esc(c.name)} (${c.currency})</option>`).join("");
       populatePersonSelect("crCsvCardSel", "crCsvPersonSel");
       document.getElementById("crCsvStatus").classList.add("hidden");
       creditCsvModal.classList.remove("hidden");
@@ -2116,88 +2165,257 @@
     window.addEventListener("resize", () => { if (activeBranch === "debito") renderAll(); else renderCredito(); });
     window.addEventListener("themechange", () => { if (activeBranch === "debito") renderAll(); else renderCredito(); });
 
-    // ==================== CONTROL DE ACCESO (LOGIN LOCAL) ====================
-    const AUTH_CREDS_KEY = "flujo_auth_creds_v1";
-    const AUTH_SESSION_KEY = "flujo_auth_ok_v1";
+    // ==================== BÓVEDA CIFRADA AES-256-GCM + LOGIN ====================
+    const VAULT_KEY = "flujo_vault_v2";
+    const LOCKOUT_KEY = "flujo_lockout_v2";
+    const IDLE_LIMIT_MS = 10 * 60 * 1000; // 10 minutos
+    let activeCryptoKey = null;
+    let activeUser = null;
+    let activeSaltB64 = null;
+    let idleTimer = null;
 
-    async function sha256Hex(str) {
-      if (window.crypto && crypto.subtle) {
-        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-        return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-      }
-      return btoa(unescape(encodeURIComponent(str)));
+    function b64FromBytes(bytes) {
+      let s = "";
+      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return btoa(s);
+    }
+    function bytesFromB64(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
     }
 
-    function unlockApp() {
-      document.getElementById("authGate").classList.add("hidden");
-      document.getElementById("appRoot").classList.remove("hidden");
-      sessionStorage.setItem(AUTH_SESSION_KEY, "1");
-      loadDebitFromStorageOrDemo();
+    async function deriveAesKey(password, saltBytes) {
+      const baseKey = await crypto.subtle.importKey(
+        "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: saltBytes, iterations: 210000, hash: "SHA-256" },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function encryptPayload(key, obj) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const pt = new TextEncoder().encode(JSON.stringify(obj));
+      const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, pt);
+      return { iv: b64FromBytes(iv), ct: b64FromBytes(new Uint8Array(ct)) };
+    }
+
+    async function decryptPayload(key, ivB64, ctB64) {
+      const iv = bytesFromB64(ivB64);
+      const ct = bytesFromB64(ctB64);
+      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
+      return JSON.parse(new TextDecoder().decode(pt));
+    }
+
+    function collectVaultObject() {
+      return {
+        v: 2,
+        debit: {
+          bankName: state.bankName, investId: state.investId, txs: state.txs,
+          investInterests: state.investInterests, realInvestOverride: state.realInvestOverride,
+          merchantOverrides: state.merchantOverrides, txOverrides: state.txOverrides,
+          customCategories: state.customCategories, budgets: state.budgets
+        },
+        credit: creditState
+      };
+    }
+
+    async function saveEncryptedVault() {
+      if (!activeCryptoKey || !activeUser || !activeSaltB64) return;
+      try {
+        const enc = await encryptPayload(activeCryptoKey, collectVaultObject());
+        localStorage.setItem(VAULT_KEY, JSON.stringify({
+          v: 2, user: activeUser, salt: activeSaltB64, iv: enc.iv, ct: enc.ct
+        }));
+        // Eliminar cualquier dato antiguo en texto plano
+        localStorage.removeItem("flujo_debito_v1");
+        localStorage.removeItem("flujo_credito_v1");
+        localStorage.removeItem("flujo_auth_creds_v1");
+      } catch (e) {}
+    }
+
+    function lockVault(reasonMsg) {
+      activeCryptoKey = null;
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      document.getElementById("appRoot").classList.add("hidden");
+      document.getElementById("authGate").classList.remove("hidden");
+      document.getElementById("authPass").value = "";
+      document.getElementById("authPassConfirm").value = "";
+      document.getElementById("authConfirmWrap").classList.add("hidden");
+      document.getElementById("authSubmitBtn").textContent = "Desbloquear bóveda";
+      document.getElementById("authSubtitle").textContent = reasonMsg || "Sesión bloqueada. Ingresá tu contraseña para descifrar tus datos.";
+    }
+
+    function resetIdleTimer() {
+      if (!activeCryptoKey) return;
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => lockVault("Sesión bloqueada automáticamente tras 10 minutos de inactividad."), IDLE_LIMIT_MS);
+    }
+    ["click", "keydown", "touchstart"].forEach(evt => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+
+    function getLockoutState() {
+      try { return JSON.parse(localStorage.getItem(LOCKOUT_KEY) || '{"fails":0,"until":0}'); }
+      catch (e) { return { fails: 0, until: 0 }; }
     }
 
     function initAuthGate() {
-      const saved = localStorage.getItem(AUTH_CREDS_KEY);
-      if (!saved) {
-        document.getElementById("authSubtitle").textContent = "Primera vez en este dispositivo: creá tu usuario y contraseña para proteger tu panel.";
-        document.getElementById("authSubmitBtn").textContent = "Crear acceso y entrar";
+      const existingRaw = localStorage.getItem(VAULT_KEY);
+      if (!existingRaw) {
+        document.getElementById("authSubtitle").textContent = "Primera vez en este dispositivo: creá tu usuario y una contraseña segura para cifrar tu bóveda.";
+        document.getElementById("authConfirmWrap").classList.remove("hidden");
+        document.getElementById("authSubmitBtn").textContent = "Crear bóveda cifrada";
+      } else {
+        document.getElementById("authConfirmWrap").classList.add("hidden");
+        document.getElementById("authSubmitBtn").textContent = "Desbloquear bóveda";
       }
-      if (saved && sessionStorage.getItem(AUTH_SESSION_KEY) === "1") {
-        unlockApp();
-        return;
-      }
+
       document.getElementById("authForm").addEventListener("submit", async e => {
         e.preventDefault();
-        const u = document.getElementById("authUser").value.trim();
-        const p = document.getElementById("authPass").value;
         const err = document.getElementById("authErr");
-        if (!u || p.length < 4) {
-          err.textContent = "Ingresá un usuario y una contraseña de al menos 4 caracteres.";
+        const lo = getLockoutState();
+        const now = Date.now();
+        if (lo.until && now < lo.until) {
+          const secs = Math.ceil((lo.until - now) / 1000);
+          err.textContent = `Demasiados intentos fallidos. Esperá ${secs}s para volver a intentar.`;
           err.classList.remove("hidden");
           return;
         }
-        const hash = await sha256Hex(`${u.toLowerCase()}::${p}`);
-        const existing = localStorage.getItem(AUTH_CREDS_KEY);
-        if (!existing) {
-          localStorage.setItem(AUTH_CREDS_KEY, JSON.stringify({ user: u.toLowerCase(), hash }));
-          err.classList.add("hidden");
-          unlockApp();
-        } else {
-          const creds = JSON.parse(existing);
-          if (creds.user === u.toLowerCase() && creds.hash === hash) {
-            err.classList.add("hidden");
-            unlockApp();
-          } else {
-            err.textContent = "Usuario o contraseña incorrectos.";
+
+        const u = document.getElementById("authUser").value.trim().toLowerCase();
+        const p = document.getElementById("authPass").value;
+        const vaultRaw = localStorage.getItem(VAULT_KEY);
+
+        if (!vaultRaw) {
+          const p2 = document.getElementById("authPassConfirm").value;
+          if (!u || p.length < 8) {
+            err.textContent = "Usá un usuario y una contraseña de al menos 8 caracteres.";
             err.classList.remove("hidden");
+            return;
           }
+          if (p !== p2) {
+            err.textContent = "Las contraseñas no coinciden.";
+            err.classList.remove("hidden");
+            return;
+          }
+          const salt = crypto.getRandomValues(new Uint8Array(16));
+          activeCryptoKey = await deriveAesKey(p, salt);
+          activeUser = u;
+          activeSaltB64 = b64FromBytes(salt);
+          generateDemoData();
+          await saveEncryptedVault();
+          localStorage.removeItem(LOCKOUT_KEY);
+          err.classList.add("hidden");
+          document.getElementById("authGate").classList.add("hidden");
+          document.getElementById("appRoot").classList.remove("hidden");
+          resetIdleTimer();
+          renderAll();
+          return;
+        }
+
+        try {
+          const vault = JSON.parse(vaultRaw);
+          if (vault.user !== u) throw new Error("bad_user");
+          const key = await deriveAesKey(p, bytesFromB64(vault.salt));
+          const decrypted = await decryptPayload(key, vault.iv, vault.ct);
+
+          activeCryptoKey = key;
+          activeUser = vault.user;
+          activeSaltB64 = vault.salt;
+          localStorage.removeItem(LOCKOUT_KEY);
+          err.classList.add("hidden");
+
+          if (decrypted && decrypted.debit && Array.isArray(decrypted.debit.txs) && decrypted.debit.txs.length) {
+            Object.assign(state, decrypted.debit);
+            document.getElementById("inpBankName").value = state.bankName;
+            document.getElementById("inpInvestId").value = state.investId;
+          } else {
+            generateDemoData();
+          }
+          if (decrypted && decrypted.credit && Array.isArray(decrypted.credit.cards)) {
+            creditState = decrypted.credit;
+          }
+
+          document.getElementById("authGate").classList.add("hidden");
+          document.getElementById("appRoot").classList.remove("hidden");
+          resetIdleTimer();
+          renderAll();
+        } catch (ex) {
+          const fails = (lo.fails || 0) + 1;
+          const until = fails >= 5 ? Date.now() + 60000 : 0;
+          localStorage.setItem(LOCKOUT_KEY, JSON.stringify({ fails, until }));
+          err.textContent = until
+            ? "5 intentos fallidos: acceso bloqueado temporalmente por 60 segundos."
+            : `Usuario o contraseña incorrectos (intento ${fails}/5).`;
+          err.classList.remove("hidden");
         }
       });
     }
 
-    document.getElementById("btnLogout").addEventListener("click", () => {
-      sessionStorage.removeItem(AUTH_SESSION_KEY);
-      document.getElementById("appRoot").classList.add("hidden");
-      document.getElementById("authGate").classList.remove("hidden");
-      document.getElementById("authPass").value = "";
+    // Botones de seguridad, modo privacidad y respaldo cifrado
+    document.getElementById("btnLogout").addEventListener("click", () => lockVault());
+    document.getElementById("btnPrivacyBlur").addEventListener("click", e => {
+      const blurred = document.body.classList.toggle("privacy-blur");
+      e.target.textContent = blurred ? "👁️ Mostrar" : "👁️ Ocultar";
+    });
+    const securityModal = document.getElementById("securityModal");
+    document.getElementById("btnOpenSecurity").addEventListener("click", () => {
+      document.getElementById("secBackupMsg").classList.add("hidden");
+      securityModal.classList.remove("hidden");
+    });
+    document.getElementById("btnCloseSecurity").addEventListener("click", () => securityModal.classList.add("hidden"));
+
+    document.getElementById("btnExportVault").addEventListener("click", async () => {
+      await saveEncryptedVault();
+      const raw = localStorage.getItem(VAULT_KEY);
+      if (!raw) return;
+      const blob = new Blob([raw], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `flujo_bancario_respaldo_${new Date().toISOString().slice(0,10)}.enc.json`;
+      a.click();
+      const msg = document.getElementById("secBackupMsg");
+      msg.textContent = "✓ Respaldo cifrado AES-256 descargado.";
+      msg.classList.remove("hidden");
     });
 
-    function loadDebitFromStorageOrDemo() {
+    document.getElementById("inpImportVault").addEventListener("change", async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const msg = document.getElementById("secBackupMsg");
       try {
-        const raw = localStorage.getItem(DEBIT_STORAGE_KEY);
-        if (raw) {
-          const d = JSON.parse(raw);
-          if (d && Array.isArray(d.txs) && d.txs.length) {
-            Object.assign(state, d);
-            document.getElementById("inpBankName").value = state.bankName;
-            document.getElementById("inpInvestId").value = state.investId;
-            renderAll();
-            return;
-          }
-        }
-      } catch (e) {}
-      generateDemoData();
-      renderAll();
-    }
+        const txt = await f.text();
+        const obj = JSON.parse(txt);
+        if (!obj || obj.v !== 2 || !obj.salt || !obj.iv || !obj.ct) throw new Error("invalid");
+        localStorage.setItem(VAULT_KEY, txt);
+        securityModal.classList.add("hidden");
+        lockVault("Respaldo cifrado importado. Iniciá sesión con la contraseña de ese respaldo.");
+      } catch (ex) {
+        msg.textContent = "El archivo no es un respaldo cifrado válido.";
+        msg.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("btnWipeVault").addEventListener("click", () => {
+      if (!confirm("¿Seguro que querés borrar todos los datos y credenciales de este navegador?")) return;
+      localStorage.removeItem(VAULT_KEY);
+      localStorage.removeItem(LOCKOUT_KEY);
+      localStorage.removeItem("flujo_debito_v1");
+      localStorage.removeItem("flujo_credito_v1");
+      securityModal.classList.add("hidden");
+      location.reload();
+    });
+
+    // Asegurar guardado cifrado al editar categoría o configuración Invest
+    document.getElementById("btnSaveCat").addEventListener("click", () => saveEncryptedVault());
+    document.getElementById("btnSaveSettings").addEventListener("click", () => saveEncryptedVault());
+    document.getElementById("btnAddInterest").addEventListener("click", () => saveEncryptedVault());
+    document.getElementById("btnSetRealInvest").addEventListener("click", () => saveEncryptedVault());
 
     applyThemeVars();
     initAuthGate();
