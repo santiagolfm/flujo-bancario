@@ -1600,8 +1600,24 @@
     });
 
     document.getElementById("evoMonth").addEventListener("change", e => { state.month = e.target.value; state.panOffset = 0; renderAll(); });
-    document.getElementById("btnGranWeek").addEventListener("click", () => { state.granularity = "Semana"; document.getElementById("btnGranWeek").classList.add("pill-active"); document.getElementById("btnGranDay").classList.remove("pill-active"); renderAll(); });
-    document.getElementById("btnGranDay").addEventListener("click", () => { state.granularity = "Día"; document.getElementById("btnGranDay").classList.add("pill-active"); document.getElementById("btnGranWeek").classList.remove("pill-active"); renderAll(); });
+    document.getElementById("btnGranWeek").addEventListener("click", () => {
+      state.granularity = "Semana";
+      state.panOffset = 0;
+      document.getElementById("btnGranWeek").classList.add("pill-active");
+      document.getElementById("btnGranWeek").classList.remove("fb-muted");
+      document.getElementById("btnGranDay").classList.remove("pill-active");
+      document.getElementById("btnGranDay").classList.add("fb-muted");
+      renderAll();
+    });
+    document.getElementById("btnGranDay").addEventListener("click", () => {
+      state.granularity = "Día";
+      state.panOffset = 0;
+      document.getElementById("btnGranDay").classList.add("pill-active");
+      document.getElementById("btnGranDay").classList.remove("fb-muted");
+      document.getElementById("btnGranWeek").classList.remove("pill-active");
+      document.getElementById("btnGranWeek").classList.add("fb-muted");
+      renderAll();
+    });
     document.getElementById("chkClip").addEventListener("change", e => { state.clipAxis = e.target.checked; renderAll(); });
     document.getElementById("chkProj").addEventListener("change", e => { state.showProj = e.target.checked; renderAll(); });
     document.getElementById("txSearch").addEventListener("input", renderAll);
