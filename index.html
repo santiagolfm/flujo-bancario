@@ -195,6 +195,7 @@
                 <input id="authPassConfirm" type="password" placeholder="Repetí tu contraseña" autocomplete="new-password" />
               </div>
               <button type="submit" id="authSubmitBtn" class="btn-primary">Entrar a Inversiones</button>
+              <button type="button" id="btnDemoQuick" class="btn-ghost" style="width:100%;margin-top:8px;">Entrar en modo análisis (usuario A / clave A)</button>
             </form>
 
             <div class="sec-badge">🔒 Cifrado local AES-256-GCM · PBKDF2 · Tus datos no salen de tu navegador</div>
@@ -429,9 +430,15 @@
           authErr.hidden = false;
         } finally {
           authSubmitBtn.disabled = false;
-          refreshAuthUI();
+          const hasVault = !!safeGet(VAULT_KEY);
+          authSubmitBtn.textContent = hasVault ? "Entrar a Inversiones" : "Crear cuenta y entrar a Inversiones";
         }
       });
+
+      const btnDemoQuick = document.getElementById("btnDemoQuick");
+      if (btnDemoQuick) {
+        btnDemoQuick.addEventListener("click", () => enterApp("A", null, true));
+      }
 
       document.querySelectorAll(".nav-item").forEach(btn => {
         btn.addEventListener("click", () => setModule(btn.dataset.mod));
