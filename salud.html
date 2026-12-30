@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salud financiera · Métricas, Riesgo y Exposición</title>
+<style>
+:root{--v:#7c3aed;--v2:#ede9fe;--v3:#f5f3ff;--ink:#1f1b2e;--mut:#6b6880;--line:#e4e0f0;--g:#16a34a;--r:#dc2626;--am:#d97706;--bg:#faf9fd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:11pt/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px 60px}
+nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .in{max-width:1040px;margin:0 auto;padding:10px 20px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+nav .tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+nav b{color:var(--v);margin-right:8px}
+button.tabbtn{color:var(--ink);padding:5px 12px;border-radius:999px;font-size:10pt;background:transparent;border:1px solid transparent;cursor:pointer;font-family:inherit}
+button.tabbtn:hover{background:var(--v2);color:var(--v)}
+button.tabbtn.active{background:var(--v);color:#fff;font-weight:600}
+button.actbtn,label.actbtn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;font-size:9.5pt;font-weight:600;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);font-family:inherit}
+button.actbtn.pri,label.actbtn.pri{background:var(--v);color:#fff;border-color:var(--v)}
+button.actbtn:hover,label.actbtn:hover{filter:brightness(.97)}
+.hidden-sec{display:none}
+header.cover{padding:28px 0 14px}
+.eyebrow{color:var(--v);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:9.5pt}
+h1{font-size:24pt;line-height:1.15;margin:4px 0 6px}
+.meta{color:var(--mut);font-size:9.5pt}
+h2{font-size:17pt;margin:30px 0 8px;padding-top:6px;border-top:3px solid var(--v)}
+h3{font-size:12.5pt;margin:22px 0 8px;color:var(--v)}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px rgba(60,30,120,.04)}
+.kpi .l{color:var(--mut);font-size:9.5pt}
+.kpi .v{font-size:19pt;font-weight:700;margin:2px 0;font-variant-numeric:tabular-nums}
+.kpi .n{color:var(--mut);font-size:9pt}
+.pos{color:var(--g)}.neg{color:var(--r)}
+.na{color:var(--mut);font-style:italic;background:#f1eff7;border-radius:6px;padding:0 6px;white-space:nowrap}
+.disc{border-left:4px solid var(--v);background:var(--v3);padding:8px 12px;border-radius:0 8px 8px 0;font-size:9.5pt;margin:10px 0;color:#4c1d95}
+.warn{border-left:4px solid var(--am);background:#fffbeb;padding:8px 12px;border-radius:0 8px 8px 0;font-size:9.5pt;margin:10px 0;color:#92400e}
+.empty-state{border:1px dashed #c4b5fd;background:var(--v3);color:#4c1d95;border-radius:12px;padding:12px 16px;font-size:10pt;margin:8px 0}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:10pt}
+th{background:var(--v2);color:#3b1c8c;text-align:left;font-weight:700;white-space:nowrap}
+th,td{padding:7px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tbody tr:nth-child(even){background:#fcfbff}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:700;background:var(--v3)}
+.chart{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.chart svg{width:100%;height:auto;display:block}
+.stop-inp{width:76px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;font:10pt inherit;text-align:right;color:var(--ink);background:#fff}
+.import-box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+footer{margin-top:40px;color:var(--mut);font-size:9pt;border-top:1px solid var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<nav><div class="in">
+  <div class="tabs">
+    <b>Salud financiera</b>
+    <button class="tabbtn active" data-tab="todo">Todo</button>
+    <button class="tabbtn" data-tab="metricas">Métricas</button>
+    <button class="tabbtn" data-tab="riesgo">Riesgo</button>
+    <button class="tabbtn" data-tab="exposicion">Exposición</button>
+  </div>
+  <div class="tabs">
+    <label class="actbtn pri">Cargar reporte (.md / .csv)<input id="fileInput" type="file" accept=".md,.txt,.csv,.json" hidden></label>
+    <button class="actbtn" id="btnClear">Limpiar datos locales</button>
+  </div>
+</div></nav>
+
+<div class="wrap">
+<header class="cover">
+  <div class="eyebrow">Salud de cartera · Privado en tu navegador</div>
+  <h1>Métricas, Riesgo y Exposición</h1>
+  <div class="meta" id="metaLine">Sin datos cargados todavía. Subí tu archivo de métricas (.md de Rendi) o un CSV de posiciones: todo se procesa y guarda solo en tu navegador.</div>
+</header>
+
+<div id="emptyBanner" class="empty-state">
+  <b>No hay posiciones abiertas cargadas.</b> Por privacidad, esta web pública no contiene tus datos personales.
+  Hacé clic en <b>Cargar reporte (.md / .csv)</b> arriba para importar tu archivo de métricas de Rendi o un CSV con columnas <code>ticker,valor,sector,pais,moneda</code>.
+</div>
+
+<div id="contentRoot" class="hidden-sec">
+  <section id="secMetricas" data-group="metricas">
+    <h2 style="margin-top:8px">1. Métricas y Composición</h2>
+    <div class="grid g4" id="kpiTop"></div>
+    <div class="disc"><b>Reconstrucción contable:</b> refleja ventas cerradas o valuación informada en tu archivo, no recomendaciones de compra o venta.</div>
+    <h3>Composición completa</h3>
+    <div class="grid g2" style="align-items:start">
+      <div class="chart" id="chComp"></div>
+      <div class="tw" id="tComp"></div>
+    </div>
+    <div id="extraRendi"></div>
+  </section>
+
+  <section id="secRiesgo" data-group="riesgo">
+    <h2>2. Riesgo</h2>
+    <h3>Si saltan tus stops</h3>
+    <div class="grid g3" id="kpiStops"></div>
+    <div id="stopsWarn"></div>
+    <div class="disc">Si tu archivo no trae stops, el 100% invertido figura sin stop. Podés escribir un <b>% de stop</b> opcional en cada fila para simular la pérdida al instante.</div>
+    <div class="tw" id="tSinStop"></div>
+
+    <h3>Riesgo de tu mezcla actual</h3>
+    <div class="grid g4" id="kpiMezcla"></div>
+    <div class="empty-state"><b>Sin precios diarios ni serie de SPY:</b> solo se calcula <b>Posiciones efectivas</b> con los pesos de hoy. Volatilidad anual, Beta contra SPY, Mal día típico, Aporte al riesgo, Correlación y Tendencia (200 días) figuran como <span class="na">sin dato</span> en lugar de inventar cifras.</div>
+  </section>
+
+  <section id="secExposicion" data-group="exposicion">
+    <h2>3. Exposición</h2>
+    <h3>País y moneda</h3>
+    <div class="grid g2" style="align-items:start">
+      <div class="tw" id="tPais"></div>
+      <div class="tw" id="tMoneda"></div>
+    </div>
+    <h3>Contra la cartera modelo del curso</h3>
+    <div class="tw" id="tModelo"></div>
+    <ul style="font-size:9.5pt;color:var(--mut)">
+      <li>Es una referencia del curso, no una recomendación.</li>
+      <li>El efectivo que no esté cargado como posición no se cuenta.</li>
+    </ul>
+  </section>
+</div>
+
+<footer>Los datos cargados se guardan únicamente en este navegador (<code>localStorage</code>) y nunca se envían a ningún servidor. No son recomendaciones de compra o venta.</footer>
+</div>
+
+<script>
+const STORAGE_KEY = "atlas_salud_local_v1";
+const SIN_DATO = "Sin dato (ETF u otros)";
+const MODELO = [["Acciones", 58], ["Bonos", 14], ["Oro", 19], ["Efectivo", 9], ["Cripto", 0]];
+
+const fmt = n => { const a = Math.abs(Math.round(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "."); return (n < 0 ? "−" : "") + a; };
+const fmtDec = (n, d = 1) => { const a = Math.abs(n).toFixed(d).split("."); a[0] = a[0].replace(/\B(?=(\d{3})+(?!\d))/g, "."); return (n < 0 ? "−" : "") + a.join(","); };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+
+function kpi(id, items) {
+  document.getElementById(id).innerHTML = items.map(k =>
+    `<div class="card kpi"><div class="l">${k[0]}</div><div class="v ${k[3] || ""}">${k[1]}</div><div class="n">${k[2]}</div></div>`
+  ).join("");
+}
+function table(id, head, rows, opts = {}) {
+  const right = opts.right || [], raw = opts.raw || [];
+  let h = "<table><thead><tr>" + head.map((x, i) => `<th class="${right.includes(i) ? "r" : ""}">${esc(x)}</th>`).join("") + "</tr></thead><tbody>";
+  rows.forEach(r => {
+    h += "<tr>" + r.map((c, i) => `<td class="${right.includes(i) ? "r" : ""}">${raw.includes(i) ? c : esc(c)}</td>`).join("") + "</tr>";
+  });
+  h += "</tbody>";
+  if (opts.foot) h += "<tfoot><tr>" + opts.foot.map((c, i) => `<td class="${right.includes(i) ? "r" : ""}">${esc(c)}</td>`).join("") + "</tr></tfoot>";
+  document.getElementById(id).innerHTML = h + "</table>";
+}
+
+function stripAccents(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+function clasificarSector(sector, ticker) {
+  const t = stripAccents(sector || "");
+  if (stripAccents(ticker) === "efectivo" || t.includes("efectivo")) return "Efectivo";
+  if (t.includes("cripto")) return "Cripto";
+  if (/\boro\b/.test(t)) return "Oro";
+  if (t.includes("bono") || t.includes("renta fija")) return "Bonos";
+  return "Acciones";
+}
+
+function parseNumAR(s) {
+  const clean = String(s || "").replace(/[^0-9.,\-−]/g, "").replace("−", "-");
+  if (!clean) return NaN;
+  if (clean.includes(",") && clean.includes(".")) return parseFloat(clean.replace(/\./g, "").replace(",", "."));
+  if (clean.includes(",")) return parseFloat(clean.replace(",", "."));
+  return parseFloat(clean);
+}
+
+function parseInputFile(name, text) {
+  const positions = [];
+  let sourceMeta = `Archivo local: ${name}`;
+  if (name.endsWith(".json")) {
+    const obj = JSON.parse(text);
+    const arr = Array.isArray(obj) ? obj : (obj.positions || []);
+    arr.forEach(r => {
+      const val = Number(r.valor ?? r.usd ?? (Number(r.cantidad || 0) * Number(r.precio || 0) * Number(r.tipo_cambio || 1)));
+      if (r.ticker && val > 0) positions.push({ ticker: String(r.ticker).trim(), valor: val, sector: r.sector || "", pais: r.pais || "", moneda: r.moneda || "" });
+    });
+  } else if (name.endsWith(".csv")) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    const hdr = lines[0].split(/[,;]/).map(s => stripAccents(s.trim()));
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(/[,;]/).map(s => s.trim());
+      const get = k => { const idx = hdr.findIndex(h => h.includes(k)); return idx >= 0 ? cols[idx] : ""; };
+      const tk = get("ticker") || get("activo") || cols[0];
+      const val = parseNumAR(get("valor") || get("usd") || cols[1]);
+      if (tk && val > 0) positions.push({ ticker: tk, valor: val, sector: get("sector"), pais: get("pais"), moneda: get("moneda") });
+    }
+  } else {
+    // Markdown de Rendi (busca tabla de Composición completa: | Activo | USD | % |)
+    const lines = text.split(/\r?\n/);
+    let inComp = false;
+    for (const line of lines) {
+      if (/^###\s+Composici/i.test(line)) { inComp = true; continue; }
+      if (inComp && /^##/.test(line)) break;
+      if (inComp && line.trim().startsWith("|")) {
+        const parts = line.split("|").map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2 && !/^[-:]+$/.test(parts[0]) && !/^(Activo|\*\*Total\*\*)$/i.test(parts[0])) {
+          const val = parseNumAR(parts[1]);
+          if (val > 0) {
+            const isCash = stripAccents(parts[0]) === "efectivo";
+            positions.push({ ticker: parts[0], valor: val, sector: isCash ? "Efectivo" : "", pais: "", moneda: "USD" });
+          }
+        }
+      }
+      if (/^Fuente:/i.test(line)) sourceMeta = line.trim();
+    }
+  }
+  return { sourceMeta, positions };
+}
+
+let state = null;
+const stopsMap = {};
+
+function renderAll() {
+  const empty = !state || !state.positions || !state.positions.length;
+  document.getElementById("emptyBanner").classList.toggle("hidden-sec", !empty);
+  document.getElementById("contentRoot").classList.toggle("hidden-sec", empty);
+  if (empty) {
+    document.getElementById("metaLine").textContent = "Sin datos cargados todavía. Subí tu archivo de métricas (.md de Rendi) o un CSV de posiciones: todo se procesa y guarda solo en tu navegador.";
+    return;
+  }
+  document.getElementById("metaLine").textContent = state.sourceMeta || "Datos locales cargados en este navegador.";
+
+  // Agrupar por ticker
+  const map = new Map();
+  state.positions.forEach(p => {
+    const k = p.ticker;
+    const prev = map.get(k) || { ticker: k, valor: 0, sector: p.sector || "", pais: p.pais || "", moneda: p.moneda || "" };
+    prev.valor += p.valor;
+    if (!prev.sector && p.sector) prev.sector = p.sector;
+    if (!prev.pais && p.pais) prev.pais = p.pais;
+    if (!prev.moneda && p.moneda) prev.moneda = p.moneda;
+    map.set(k, prev);
+  });
+  const all = [...map.values()].sort((a, b) => b.valor - a.valor);
+  const totalPat = all.reduce((s, x) => s + x.valor, 0);
+  const activos = all.filter(x => stripAccents(x.ticker) !== "efectivo");
+  const totalInv = activos.reduce((s, x) => s + x.valor, 0);
+  const cashVal = totalPat - totalInv;
+
+  // 1. Métricas
+  const top1 = activos[0] ? `${activos[0].ticker} (${fmtDec(activos[0].valor / totalPat * 100, 1)}%)` : "—";
+  kpi("kpiTop", [
+    ["Patrimonio total", "US$ " + fmtDec(totalPat, 2), `${activos.length} activos + efectivo`],
+    ["Invertido", "US$ " + fmtDec(totalInv, 2), `${fmtDec(totalInv / totalPat * 100, 1)}% del total`],
+    ["Efectivo", "US$ " + fmtDec(cashVal, 2), `${fmtDec(cashVal / totalPat * 100, 1)}% del total`],
+    ["Mayor posición", top1, "Sobre patrimonio total"]
+  ]);
+
+  const rowH = 22, L = 120, W = 520, R = 78, H = all.length * rowH + 14, mx = Math.max(...all.map(x => x.valor), 1);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Composición de la cartera">`;
+  all.forEach((c, i) => {
+    const y = 6 + i * rowH, w = (W - L - R) * c.valor / mx, pct = fmtDec(c.valor / totalPat * 100, 1);
+    svg += `<text x="${L - 8}" y="${y + 14}" text-anchor="end" font-size="11" fill="#1f1b2e">${esc(c.ticker)}</text>`
+      + `<rect rx="3" x="${L}" y="${y + 3}" width="${Math.max(w, 2)}" height="15" fill="${stripAccents(c.ticker) === "efectivo" ? "#a78bfa" : "#7c3aed"}"/>`
+      + `<text x="${L + w + 6}" y="${y + 15}" font-size="11" fill="#6b6880">${pct}%</text>`;
+  });
+  document.getElementById("chComp").innerHTML = svg + "</svg>";
+  table("tComp", ["Activo", "USD", "%"],
+    all.map(c => [c.ticker, fmtDec(c.valor, 2), fmtDec(c.valor / totalPat * 100, 1) + "%"]),
+    { right: [1, 2], foot: ["Total", fmtDec(totalPat, 2), "100,0%"] });
+
+  // 2. Riesgo
+  function renderStops() {
+    let perdida = 0, valSin = 0; const enStop = [];
+    activos.forEach(a => {
+      const raw = stopsMap[a.ticker];
+      if (raw === undefined || raw === "" || isNaN(raw)) valSin += a.valor;
+      else if (raw <= 0) enStop.push(a.ticker);
+      else perdida += a.valor * Math.min(raw, 100) / 100;
+    });
+    const parteSin = totalInv > 0 ? valSin / totalInv * 100 : 0;
+    kpi("kpiStops", [
+      ["Pérdida hasta los stops", (perdida > 0 ? "−" : "") + "US$ " + fmt(perdida), "Solo posiciones con % de stop ingresado", perdida > 0 ? "neg" : ""],
+      ["Valor sin stop", "US$ " + fmt(valSin), `Sobre US$ ${fmt(totalInv)} invertidos`],
+      ["Parte sin stop", fmtDec(parteSin, 1) + "%", "Del valor invertido"]
+    ]);
+    document.getElementById("stopsWarn").innerHTML = enStop.length
+      ? `<div class="warn"><b>Ya están en su stop o por debajo (0%):</b> ${esc(enStop.join(", "))}</div>` : "";
+  }
+  table("tSinStop", ["Activo", "Valor (USD)", "Peso invertido", "% de stop (opcional)", "Pérdida estimada"],
+    activos.map(a => [
+      a.ticker, fmtDec(a.valor, 2), fmtDec(a.valor / (totalInv || 1) * 100, 1) + "%",
+      `<input class="stop-inp" type="number" min="0" max="100" step="0.5" placeholder="sin stop" data-tk="${esc(a.ticker)}">`,
+      `<span data-loss="${esc(a.ticker)}" class="na">sin stop</span>`
+    ]),
+    { right: [1, 2, 3, 4], raw: [3, 4], foot: [`Total invertido (${activos.length} activos)`, fmtDec(totalInv, 2), "100,0%", "", ""] });
+  document.querySelectorAll(".stop-inp").forEach(inp => {
+    inp.addEventListener("input", () => {
+      const tk = inp.dataset.tk, v = inp.value.trim() === "" ? undefined : parseFloat(inp.value);
+      stopsMap[tk] = v;
+      const a = activos.find(x => x.ticker === tk);
+      const out = document.querySelector(`[data-loss="${CSS.escape(tk)}"]`);
+      if (v === undefined || isNaN(v)) { out.className = "na"; out.textContent = "sin stop"; }
+      else if (v <= 0) { out.className = "neg"; out.textContent = "en stop (US$ 0)"; }
+      else { out.className = "neg"; out.textContent = "−US$ " + fmt(a.valor * Math.min(v, 100) / 100); }
+      renderStops();
+    });
+  });
+  renderStops();
+
+  const effInv = totalInv > 0 ? 1 / activos.reduce((s, a) => s + Math.pow(a.valor / totalInv, 2), 0) : 0;
+  kpi("kpiMezcla", [
+    ["Posiciones efectivas", effInv ? fmtDec(effInv, 1) : "—", `${activos.length} activos pesan como ${fmtDec(effInv, 1)}`],
+    ["Volatilidad anual", '<span class="na">sin dato</span>', "Requiere precios diarios (mín. 60 días)"],
+    ["Beta contra SPY", '<span class="na">sin dato</span>', "Requiere precios diarios y SPY"],
+    ["Mal día típico", '<span class="na">sin dato</span>', "Percentil 5 diario × valor cubierto"]
+  ]);
+
+  // 3. Exposición
+  const groupPct = key => {
+    const g = {};
+    all.forEach(x => { const k = (x[key] && x[key].trim()) ? x[key].trim() : SIN_DATO; g[k] = (g[k] || 0) + x.valor / totalPat * 100; });
+    return Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, fmtDec(v, 1) + "%"]);
+  };
+  table("tPais", ["País", "% de la cartera"], groupPct("pais"), { right: [1] });
+  table("tMoneda", ["Moneda", "% de la cartera"], groupPct("moneda"), { right: [1] });
+
+  const tuya = { Acciones: 0, Bonos: 0, Oro: 0, Efectivo: 0, Cripto: 0 };
+  all.forEach(x => { tuya[clasificarSector(x.sector, x.ticker)] += x.valor / totalPat * 100; });
+  table("tModelo", ["Clase de activo", "Tu cartera", "Modelo", "Diferencia"],
+    MODELO.map(([c, m]) => {
+      const t = tuya[c] || 0, dif = t - m;
+      const dStr = (dif > 0.05 ? "+" : dif < -0.05 ? "−" : "") + fmtDec(Math.abs(dif), 1) + " pp";
+      return [c, fmtDec(t, 1) + "%", fmtDec(m, 1) + "%", dStr];
+    }),
+    { right: [1, 2, 3], foot: ["Total", "100,0%", "100,0%", "0,0 pp"] });
+}
+
+document.getElementById("fileInput").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const parsed = parseInputFile(f.name, await f.text());
+    if (!parsed.positions.length) { alert("No se encontraron posiciones válidas en el archivo."); return; }
+    state = parsed;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    renderAll();
+  } catch (err) { alert("Error al leer el archivo: " + err.message); }
+});
+
+document.getElementById("btnClear").addEventListener("click", () => {
+  state = null;
+  try { localStorage.removeItem(STORAGE_KEY); } catch {}
+  renderAll();
+});
+
+function setTab(tab) {
+  document.querySelectorAll("nav button.tabbtn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll("section[data-group]").forEach(s => s.classList.toggle("hidden-sec", tab !== "todo" && s.dataset.group !== tab));
+}
+document.querySelectorAll("nav button.tabbtn").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+
+try {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) state = JSON.parse(saved);
+} catch {}
+renderAll();
+</script>
+</body>
+</html>

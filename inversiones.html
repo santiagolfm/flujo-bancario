@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlas · Sistema de 32 Reglas (Micro &amp; Macro)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f7f7fb;
+      --foreground: #14141f;
+      --card: #ffffff;
+      --card-border: #e4e4ee;
+      --border: #e4e4ee;
+      --primary: #4f46e5;
+      --primary-foreground: #ffffff;
+      --muted-foreground: #64647a;
+      --error: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --chart-1: #4f46e5;
+      --chart-2: #0ea5e9;
+      --chart-3: #10b981;
+      --chart-4: #f59e0b;
+      --chart-5: #ec4899;
+      --chart-6: #8b5cf6;
+    }
+    * { box-sizing: border-box; }
+    .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    [hidden] { display: none !important; }
+    .tab-btn { white-space: nowrap; }
+    input[type="range"] { accent-color: var(--primary); cursor: pointer; }
+    .badge-err  { background: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); }
+    .badge-ok   { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+    .badge-warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+    .badge-info { background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); }
+    .badge-mut  { background: color-mix(in srgb, var(--muted-foreground) 14%, transparent); color: var(--muted-foreground); }
+    .chart-tt {
+      position: fixed; z-index: 999; pointer-events: none;
+      background: var(--foreground); color: var(--background);
+      padding: 6px 10px; border-radius: 6px; font-size: 12px; line-height: 1.4;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.22); max-width: 240px;
+    }
+    .scroll-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-[1380px] mx-auto px-3 sm:px-6 py-4 space-y-4">
+    <!-- Top Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg border border-[var(--card-border)] bg-[var(--card)] grid place-items-center shrink-0 text-[var(--primary)]">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19h16M6 16l4-5 3.5 3L18 8"/><circle cx="18" cy="8" r="1.6" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">Atlas · Sistema de 32 Reglas</h1>
+          <p class="text-xs text-[var(--muted-foreground)] truncate">Basado en «Conceptos clave de la gestión de inversiones» (Graham, Malkiel, Bogle, Bernstein, Swensen, Grinold-Kahn, Marks, Housel)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs font-semibold">
+          <button id="curUSD" class="px-2.5 py-1 rounded transition">USD</button>
+          <button id="curARS" class="px-2.5 py-1 rounded transition">ARS</button>
+        </div>
+        <select id="fxSelect" class="h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs font-semibold text-[var(--foreground)]">
+          <option value="mep">MEP 1.215</option>
+          <option value="ccl">CCL 1.242</option>
+          <option value="oficial">Oficial 1.180</option>
+          <option value="blue">Blue 1.235</option>
+        </select>
+        <button id="btnNewTx" class="h-8 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">+ Operación</button>
+        <button id="btnReset" class="h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition" title="Restaurar cartera de ejemplo y 32 reglas">Restaurar</button>
+      </div>
+    </header>
+
+    <!-- Nav Tabs -->
+    <nav class="flex items-center gap-1 overflow-x-auto scroll-thin pb-1 border-b border-[var(--border)]" aria-label="Secciones">
+      <button data-tab="overview" class="tab-btn px-3 py-2 rounded-md text-xs font-semibold transition">Resumen &amp; Protocolo</button>
+      <button data-tab="macro" class="tab-btn px-3 py-2 rounded-md text-xs font-semibold transition">Macro · Plan &amp; Riesgo</button>
+      <button data-tab="micro" class="tab-btn px-3 py-2 rounded-md text-xs font-semibold transition inline-flex items-center gap-1.5">
+        Micro · Acciones &amp; Tesis
+        <span id="navAlertBadge" class="mono text-xs px-1.5 py-0.5 rounded-full badge-err">0</span>
+      </button>
+      <button data-tab="rules" class="tab-btn px-3 py-2 rounded-md text-xs font-semibold transition inline-flex items-center gap-1.5">
+        Las 32 Reglas
+        <span id="navFreezeBadge" hidden class="text-xs px-1.5 py-0.5 rounded-full badge-warn">R28</span>
+      </button>
+      <button data-tab="ips" class="tab-btn px-3 py-2 rounded-md text-xs font-semibold transition">Mi Sistema &amp; Operaciones</button>
+    </nav>
+
+    <main id="appMain" class="space-y-4 min-w-0"></main>
+
+    <footer class="pt-3 border-t border-[var(--border)] flex flex-wrap justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <span>Prioridad ante choque: <strong class="text-[var(--foreground)]">1º Sobrevivir · 2º Plan · 3º Costos · 4º Retorno</strong> (pág. 16)</span>
+      <span>Material educativo · Guardado local en este navegador</span>
+    </footer>
+  </div>
+
+  <!-- Slide-over Micro Detail Drawer -->
+  <div id="drawerWrap" hidden class="fixed inset-0 z-50 flex justify-end" style="background: rgba(0,0,0,0.45);">
+    <div class="w-full max-w-[780px] h-full bg-[var(--background)] border-l border-[var(--border)] flex flex-col overflow-hidden shadow-2xl">
+      <div id="drawerHead" class="p-4 border-b border-[var(--border)] bg-[var(--card)] flex items-start justify-between gap-3"></div>
+      <div id="drawerTabs" class="px-4 flex gap-1 border-b border-[var(--border)] bg-[var(--card)] overflow-x-auto"></div>
+      <div id="drawerBody" class="p-4 overflow-y-auto flex-1 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Operation Modal with PDF Checklist 4.10 (Buy) and Valid Reasons R20-R24 (Sell) -->
+  <div id="txModal" hidden class="fixed inset-0 z-50 grid place-items-center p-3" style="background: rgba(0,0,0,0.52);">
+    <div class="w-full max-w-[580px] max-h-[92vh] rounded-xl bg-[var(--card)] border border-[var(--card-border)] shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+        <h2 id="txModalTitle" class="text-sm font-bold">Registrar Operación (con control de reglas)</h2>
+        <button id="txClose" class="px-2 py-0.5 rounded hover:opacity-70 text-lg leading-none">×</button>
+      </div>
+      <div id="txModalBody" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <div id="tooltip" class="chart-tt" hidden></div>
+  <div id="toast" hidden class="fixed bottom-4 right-4 z-[100] px-3.5 py-2 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs font-medium shadow-lg max-w-sm"></div>
+
+  <script>
+    const STORAGE_KEY = 'atlas_pdf_v3';
+
+    const BUY_CHECKLIST_QUESTIONS = [
+      '¿Encaja en mi asignación y respeta los topes (5% compra / 10% suba / 20% satélite)?',
+      '¿Puedo explicar en dos frases cómo gana dinero?',
+      '¿Qué sé que el mercado no esté ya considerando?',
+      '¿Qué pasa si me equivoco? ¿Puedo soportarlo?',
+      '¿Cuánto cuesta en total, con impuestos y cambio de moneda?',
+      '¿Quién gana si compro esto, y cómo cobra?',
+      '¿Lo mantendría si el mercado cerrara 5 años?',
+    ];
+
+    const VALID_SELL_REASONS = [
+      { id:'R20', label:'R20 · La tesis se rompió (ocurrió lo escrito)' },
+      { id:'R21', label:'R21 · Precio supera con claridad mi valor estimado' },
+      { id:'R22', label:'R22 · Superó límite de tamaño o toca rebalancear' },
+      { id:'R23', label:'R23 · Llegó el momento de usar el dinero según el plan' },
+      { id:'R24', label:'R24 · Hay reemplazo equivalente más barato (tras costos/impuestos)' },
+    ];
+
+    const PROTOCOL_ROWS = [
+      { key:'D10', label:'Caída de 10%', min:-19.99, max:-10, do:'Nada. Seguir con los aportes. Queda prohibido cambiar reglas (R28).', dont:'Mirar la cartera a diario o cambiar el plan por miedo.' },
+      { key:'D20', label:'Caída de 20%', min:-29.99, max:-20, do:'Releer el plan. Rebalancear si se cruzó la banda de 5 puntos.', dont:'Suspender los aportes por miedo.' },
+      { key:'D30', label:'Caída de 30% o más', min:-100, max:-30, do:'Confirmar fondo de emergencia. Rebalancear con la misma regla. Revisar tesis del satélite.', dont:'Vender el núcleo, pedir prestado o apostar todo a un rebote.' },
+      { key:'OK',  label:'Rango normal (<10%)', min:-9.99, max:24.99, do:'Seguir aportes automáticos al núcleo y respetar calendario semestral/anual.', dont:'Operar por noticias, aburrimiento o recomendaciones.' },
+      { key:'EUPH', label:'Suba fuerte y euforia', min:25, max:999, do:'Rebalancear. Verificar topes de 5%, 10% y 20%.', dont:'Subir el riesgo porque «esta vez es distinto».' },
+    ];
+
+    const COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)'];
+
+    // Deterministic PRNG for correlated price histories anchored to exact broker screenshot prices
+    function mulberry32(a) { return () => { let t = a += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+    function gauss(rng) { const u = Math.max(1e-7, rng()), v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+    function buildDates(n = 160) {
+      const out = []; let d = new Date('2026-12-26T12:00:00Z');
+      while (out.length < n) { if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() - 1); }
+      return out.reverse();
+    }
+    function makeSeries(dates, mktRets, endPrice, prevClose, beta, vol, drift, seed, dec = 2) {
+      const rng = mulberry32(seed), dd = drift / 252, di = vol / Math.sqrt(252);
+      const arr = [1];
+      for (let i = 0; i < mktRets.length - 1; i++) {
+        const r = Math.max(-0.12, Math.min(0.12, dd + beta * mktRets[i] + gauss(rng) * di));
+        arr.push(arr[arr.length - 1] * (1 + r));
+      }
+      const s = prevClose / arr[arr.length - 1];
+      const out = arr.map((v, i) => ({ date: dates[i], close: Number((v * s).toFixed(dec)) }));
+      out.push({ date: dates[dates.length - 1], close: Number(endPrice.toFixed(dec)) });
+      return out;
+    }
+
+    function createSeedState() {
+      const dates = buildDates(160);
+      const rm = mulberry32(20261226);
+      const mkt = dates.map(() => 0.0004 + gauss(rm) * 0.0098);
+      const refMs = Date.parse('2026-12-26T12:00:00Z');
+      const dMinus = (days) => new Date(refMs - days * 86400000).toISOString().slice(0, 10);
+
+      // Plantilla de ejemplo genérica (sin datos personales). Cargá tus operaciones con "+ Operación".
+      const rows = [
+        { id:'VTI',  name:'Vanguard Total Stock Market ETF', assetClass:'ETFs', sector:'Índice Amplio',     country:'EE. UU.',         qty:20, price:280.00, ppc:255.00, varAbs:1.40,  dpt:180, beta:1.00, vol:0.15, drift:0.10, seed:101, bucket:'NUCLEO', ter:0.03, lev:false, intrinsic:295, drop:45, exp:'Replica el mercado accionario total de EE. UU. a costo ultra bajo (0,03%).', edge:'Núcleo diversificado (R9) y costo mínimo (R13).', inv:'Solo se vende para rebalancear por banda.' },
+        { id:'VXUS', name:'Vanguard Total International ETF', assetClass:'ETFs', sector:'Índice Amplio',    country:'Global / Cripto', qty:40, price:62.00,  ppc:58.50,  varAbs:0.25,  dpt:150, beta:0.88, vol:0.16, drift:0.08, seed:102, bucket:'NUCLEO', ter:0.07, lev:false, intrinsic:66,  drop:45, exp:'Acciones desarrolladas y emergentes fuera de EE. UU.', edge:'Diversificación geográfica global (R9).', inv:'Solo se vende para rebalancear por banda.' },
+        { id:'BND',  name:'Vanguard Total Bond Market ETF',   assetClass:'Bonos', sector:'Renta fija',      country:'EE. UU.',         qty:30, price:73.00,  ppc:72.00,  varAbs:0.05,  dpt:120, beta:0.10, vol:0.06, drift:0.04, seed:103, bucket:'NUCLEO', ter:0.03, lev:false, intrinsic:74,  drop:15, exp:'Bonos investment-grade de EE. UU. para amortiguar caídas.', edge:'Baja volatilidad y liquidez para rebalancear en caídas.', inv:'Cambio de horizonte o rebalanceo.' },
+        { id:'GLDM', name:'SPDR Gold MiniShares Trust',       assetClass:'ETFs', sector:'Oro / Commodities', country:'Global / Cripto', qty:25, price:52.00,  ppc:48.00,  varAbs:0.30,  dpt:90,  beta:0.12, vol:0.15, drift:0.09, seed:104, bucket:'NUCLEO', ter:0.10, lev:false, intrinsic:55,  drop:30, exp:'Reserva en oro físico a bajo costo (0,10%).', edge:'Baja correlación con acciones en shocks.', inv:'Rebalanceo por banda.' },
+      ];
+
+      const instruments = rows.map(s => ({
+        id: s.id, symbol: s.id, name: s.name, assetClass: s.assetClass, sector: s.sector, country: s.country, currency: 'USD',
+        currentPrice: s.price, prevClose: Number((s.price - s.varAbs).toFixed(s.price < 10 ? 3 : 2)),
+        beta: s.beta, bucket: s.bucket, expenseRatioPct: s.ter, isLeveraged: s.lev,
+        intrinsicValue: s.intrinsic, possibleDropPct: s.drop,
+        simpleExplanation: s.exp, edge: s.edge, invalidationTrigger: s.inv, thesisBroken: false,
+        history: makeSeries(dates, mkt, s.price, Number((s.price - s.varAbs).toFixed(s.price < 10 ? 3 : 2)), s.beta, s.vol, s.drift, s.seed, s.id === 'SPYG' ? 3 : 2),
+      }));
+
+      const benchmark = {
+        id:'SPY', symbol:'SPY', name:'S&P 500 (Benchmark)',
+        history: makeSeries(dates, mkt, 604.20, 602.10, 1.0, 0.015, 0.14, 999, 2),
+      };
+
+      const transactions = rows.map((s, i) => ({
+        id: i + 1, date: dMinus(s.dpt), instrumentId: s.id, type: 'BUY',
+        qty: s.qty, price: s.ppc, fee: 0, currency: 'USD', reasonCode: 'T1',
+        notes: `Posición de ejemplo (editable)`,
+      }));
+
+      return {
+        displayCur: 'USD',
+        fxType: 'mep',
+        fxRates: { mep: 1215, ccl: 1242, oficial: 1180, blue: 1235 },
+        cash: { USD: 0, ARS: 0 },
+        rules: {
+          // 4.1
+          emergencyFundMonths: 6,
+          hasHighInterestDebt: false,
+          horizonYears: 10,
+          allowLeverage: false,
+          // 4.2
+          maxToleratedDropPct: 30, // => Tope acciones 60%
+          // 4.3
+          minCorePct: 80,
+          maxSatellitePct: 20,
+          maxSingleBuyPct: 5,
+          maxSingleHoldPct: 10,
+          maxSpeculativePct: 5,
+          maxCoreTERPct: 0.30,
+          // 4.4
+          minMarginOfSafetyPct: 30,
+          coolingHours: 48,
+          maxLossPerIdeaPct: 1.0,
+          // 4.6
+          rebalanceBandPct: 5,
+          rebalanceMonth: 'Diciembre',
+          // 4.7 / 4.8
+          freezeRulesDropPct: 10,
+          ruleChangeWaitDays: 30,
+          expectedInflationPct: 3.0,
+          riskFreeRatePct: 4.2,
+        },
+        targets: {
+          bucket:     { 'NUCLEO': 80, 'SATELITE': 15, 'ESPECULATIVO': 5 },
+          assetClass: { 'ETFs': 55, 'Acciones EE.UU.': 20, 'CEDEARs / ARG': 5, 'Renta Fija': 10, 'Cripto': 4, 'Liquidez': 6 },
+          sector:     { 'Índice Amplio': 50, 'Tecnología': 15, 'Finanzas': 8, 'Consumo': 7, 'Energía': 6, 'Oro / Commodities': 6, 'Salud': 4, 'Cripto': 4 },
+          region:     { 'EE. UU.': 70, 'Argentina': 10, 'LatAm': 10, 'Global / Cripto': 10 },
+        },
+        ips: {
+          goalAndDate: 'Independencia financiera y preservación del poder de compra en USD (10+ años).',
+          emergencyFund: '6 meses de gastos líquidos en cuenta remunerada / money market (fuera de acciones).',
+          periodicContribution: 'Aporte mensual automático el día 5 hacia fondos indexados del Núcleo.',
+          maxToleratedDrop: '30% de la cartera total (≈ u$s 12.339 sobre los u$s 41.131 actuales).',
+          targetAllocation: 'Núcleo ≥ 80% (índices amplios, bonos calidad, oro/efectivo) · Satélite ≤ 20% (incl. ≤ 5% especulativo).',
+          coreFundsAndCost: 'ETFs indexados amplios (ej. SPYG 0,04%, IVE 0,18%, VOO/VT) con TER < 0,30%.',
+          satelliteCapAndRules: 'Tope 5% compra / 10% suba / 20% total. Tesis escrita + MoS ≥ 30% + espera 48h.',
+          rebalanceDateAndBand: 'Revisión anual en diciembre · Actuar si desvío ≥ 5 puntos (1º aportes, 2º dividendos, 3º ventas).',
+          willNotDo: 'No apalancarme (R4), no vender por miedo/baja, no comprar por noticia, no cambiar reglas en caída ≥10% (R28).',
+          nextReview: '2027-06-26 (semestral: revisar tesis y topes del satélite).',
+          signatureAndDate: 'Completar nombre y fecha al fijar definitivamente el plan.',
+        },
+        coolingQueue: [],
+        ruleChangeRequests: [],
+        instruments,
+        benchmark,
+        transactions,
+      };
+    }
+
+    let state = (() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return createSeedState();
+    })();
+    const persist = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} };
+
+    let tab = 'overview';
+    let macroDim = 'bucket';
+    let rebalMode = 'inflow'; // PDF Rule 26: new contributions first!
+    let inflowUSD = 5000;
+    let microFilter = { bucket: 'ALL', status: 'ALL', q: '' };
+    let drawerId = null;
+    let drawerTab = 'diag';
+    let simMaxLoss = state.rules.maxLossPerIdeaPct;
+
+    // Formatting
+    const fx = () => state.fxRates[state.fxType] || 1215;
+    const cv = (usd) => state.displayCur === 'ARS' ? usd * fx() : usd;
+    const fMoney = (n, cur = state.displayCur, compact = false) => {
+      const s = n < 0 ? '-' : ''; const a = Math.abs(n || 0); const p = cur === 'ARS' ? 'ARS ' : '$';
+      if (compact && a >= 1e6) return `${s}${p}${(a / 1e6).toFixed(2)}M`;
+      if (compact && a >= 1e4) return `${s}${p}${(a / 1e3).toFixed(1)}k`;
+      const d = cur === 'ARS' ? 0 : (a < 5 && a > 0 ? 3 : (a >= 1000 ? 0 : 2));
+      return `${s}${p}${a.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+    };
+    const fPrice = (n, cur = 'USD') => {
+      const p = cur === 'ARS' ? 'ARS ' : '$'; const a = Math.abs(n || 0);
+      const d = cur === 'ARS' ? (a >= 1000 ? 0 : 2) : (a < 2 ? 3 : (a >= 10000 ? 0 : 2));
+      return `${p}${Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+    };
+    const fPct = (v, signed = false, d = 1) => `${signed && v > 0 ? '+' : ''}${Number(v || 0).toFixed(d)}%`;
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const mean = (a) => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+    const std = (a) => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1)); };
+    const pearson = (a, b) => {
+      const n = Math.min(a.length, b.length); if (n < 10) return 0;
+      const xa = a.slice(-n), xb = b.slice(-n), ma = mean(xa), mb = mean(xb);
+      let num = 0, da = 0, db = 0; for (let i = 0; i < n; i++) { const dx = xa[i]-ma, dy = xb[i]-mb; num += dx*dy; da += dx*dx; db += dy*dy; }
+      return da*db > 0 ? num / Math.sqrt(da*db) : 0;
+    };
+    const recoveryPct = (lossPct) => lossPct >= 0 ? 0 : ((1 / (1 + Math.max(-0.99, lossPct / 100))) - 1) * 100;
+    const realReturnPct = (nomPct, infPct) => (((1 + nomPct/100) / (1 + infPct/100)) - 1) * 100;
+    const bucketLabel = (b) => b === 'NUCLEO' ? 'Núcleo' : b === 'ESPECULATIVO' ? 'Especulativo' : 'Satélite';
+    const toast = (msg) => { const el = document.getElementById('toast'); el.textContent = msg; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, 2800); };
+    const showTT = (evt, html) => { const tt = document.getElementById('tooltip'); tt.innerHTML = html; tt.hidden = false; let x = evt.clientX + 12, y = evt.clientY - 8; if (x + 230 > window.innerWidth) x = evt.clientX - 230; if (y < 8) y = 8; tt.style.left = x+'px'; tt.style.top = y+'px'; };
+    const hideTT = () => document.getElementById('tooltip').hidden = true;
+
+    // Core 32-Rule Portfolio Engine
+    function compute() {
+      const r = state.rules;
+      const cashUSD = state.cash.USD + state.cash.ARS / fx();
+      const posMap = new Map();
+      let investedUSD = 0, costUSD = 0;
+
+      for (const inst of state.instruments) {
+        const txs = state.transactions.filter(t => t.instrumentId === inst.id).sort((a,b)=>(a.date+a.id).localeCompare(b.date+b.id));
+        let qty = 0, basis = 0, realized = 0, income = 0;
+        for (const t of txs) {
+          if (t.type === 'BUY') { basis += t.qty * t.price; qty += t.qty; }
+          else if (t.type === 'SELL' && qty > 0) {
+            const avg = basis / qty, sq = Math.min(qty, t.qty);
+            realized += sq * (t.price - avg) - (t.fee || 0); basis -= sq * avg; qty -= sq;
+            if (qty < 1e-8) { qty = 0; basis = 0; }
+          } else if (t.type === 'DIVIDEND' || t.type === 'COUPON') { income += t.qty * t.price - (t.fee || 0); }
+        }
+        const ppc = qty > 0 ? basis / qty : 0;
+        posMap.set(inst.id, { qty, basis, ppc, realized, income, txs });
+        if (qty > 0) { investedUSD += qty * inst.currentPrice; costUSD += basis; }
+      }
+
+      const totalUSD = investedUSD + cashUSD;
+      const totalPnLUSD = investedUSD - costUSD;
+      const totalPnLPct = costUSD > 0 ? (totalPnLUSD / costUSD) * 100 : 0;
+      const realPnLPct = realReturnPct(totalPnLPct, r.expectedInflationPct);
+      const portfolioRecoveryPct = recoveryPct(totalPnLPct);
+      const freezeActive = totalPnLPct <= -r.freezeRulesDropPct; // R28
+
+      // Bucket sums
+      const bucketUSD = { NUCLEO: cashUSD, SATELITE: 0, ESPECULATIVO: 0 };
+      const evaluated = state.instruments.map(inst => {
+        const pos = posMap.get(inst.id);
+        const isHeld = pos.qty > 0;
+        const valUSD = pos.qty * inst.currentPrice;
+        const pnlUSD = isHeld ? valUSD - pos.basis : 0;
+        const pnlPct = isHeld && pos.ppc > 0 ? ((inst.currentPrice - pos.ppc) / pos.ppc) * 100 : 0;
+        const weightPct = totalUSD > 0 ? (valUSD / totalUSD) * 100 : 0;
+        if (isHeld) bucketUSD[inst.bucket] = (bucketUSD[inst.bucket] || 0) + valUSD;
+
+        // Margin of Safety R17: (valor - precio) / valor
+        const hasIV = inst.intrinsicValue !== null && inst.intrinsicValue > 0;
+        const mosPct = hasIV ? ((inst.intrinsicValue - inst.currentPrice) / inst.intrinsicValue) * 100 : null;
+        const entryAtMoS = hasIV ? inst.intrinsicValue * (1 - r.minMarginOfSafetyPct / 100) : null;
+
+        // Rule checks for this individual instrument
+        const issues = [];
+        if (isHeld && inst.isLeveraged && !r.allowLeverage) issues.push({ prio: 1, rule: 'R4', cls: 'badge-err', label: 'APALANCADO', text: 'Viola R4: instrumento apalancado (decaimiento por volatilidad).' });
+        if (isHeld && inst.thesisBroken) issues.push({ prio: 2, rule: 'R20', cls: 'badge-err', label: 'TESIS ROTA', text: 'Motivo válido de venta (R20): se cumplió el invalidation trigger.' });
+        if (isHeld && weightPct > r.maxSingleHoldPct) issues.push({ prio: 2, rule: 'R11/R22', cls: 'badge-warn', label: `SOBRE ${r.maxSingleHoldPct}%`, text: `Peso ${weightPct.toFixed(1)}% supera tope máximo absoluto ${r.maxSingleHoldPct}% (R22: reducir).` });
+        else if (isHeld && inst.bucket !== 'NUCLEO' && weightPct > r.maxSingleBuyPct) issues.push({ prio: 2, rule: 'R11', cls: 'badge-warn', label: `> ${r.maxSingleBuyPct}% COMPRA`, text: `Peso ${weightPct.toFixed(1)}% supera tope de compra (${r.maxSingleBuyPct}%). No sumar más.` });
+        if (isHeld && inst.bucket === 'NUCLEO' && inst.expenseRatioPct > r.maxCoreTERPct) issues.push({ prio: 3, rule: 'R13/R24', cls: 'badge-warn', label: 'TER > 0,30%', text: `Costo anual ${inst.expenseRatioPct.toFixed(2)}% supera meta del núcleo (${r.maxCoreTERPct.toFixed(2)}%). Evaluar reemplazo (R24).` });
+        if (isHeld && inst.bucket !== 'NUCLEO' && hasIV && mosPct < 0) issues.push({ prio: 4, rule: 'R21', cls: 'badge-warn', label: 'SOBREVALORADA', text: `Cotiza ${Math.abs(mosPct).toFixed(1)}% encima del valor intrínseco (posible venta R21).` });
+
+        // Primary status badge
+        let status = { key: 'OK', label: 'CUMPLE', cls: 'badge-ok', prio: 10 };
+        if (issues.length) {
+          const top = issues.slice().sort((a,b)=>a.prio-b.prio)[0];
+          status = { key: top.rule, label: top.label, cls: top.cls, prio: top.prio };
+        } else if (isHeld && inst.bucket !== 'NUCLEO' && hasIV && mosPct >= r.minMarginOfSafetyPct) {
+          status = { key: 'MOS_OK', label: `MoS ${mosPct.toFixed(0)}%`, cls: 'badge-ok', prio: 8 };
+        } else if (isHeld && inst.bucket === 'SATELITE' && hasIV && mosPct > 0 && mosPct < r.minMarginOfSafetyPct) {
+          status = { key: 'HOLD', label: 'MANTENER', cls: 'badge-mut', prio: 9 };
+        }
+
+        // Daily returns for correlation/volatility
+        const rets = [];
+        for (let i = 1; i < inst.history.length; i++) rets.push((inst.history[i].close - inst.history[i-1].close) / inst.history[i-1].close);
+
+        // Rule 19 position sizing
+        const r19MaxUSD = Math.min(totalUSD * (r.maxSingleBuyPct / 100), (totalUSD * (r.maxLossPerIdeaPct / 100)) / (Math.max(10, inst.possibleDropPct || 50) / 100));
+
+        return { inst, pos, isHeld, valUSD, pnlUSD, pnlPct, weightPct, hasIV, mosPct, entryAtMoS, recPct: recoveryPct(pnlPct), issues, status, rets, volAnnual: std(rets) * Math.sqrt(252) * 100, r19MaxUSD };
+      });
+
+      const held = evaluated.filter(e => e.isHeld);
+      const corePct = totalUSD > 0 ? (bucketUSD.NUCLEO / totalUSD) * 100 : 0;
+      const specPct = totalUSD > 0 ? (bucketUSD.ESPECULATIVO / totalUSD) * 100 : 0;
+      const satTotalPct = totalUSD > 0 ? Math.max(0, 100 - corePct) : 0;
+      const equityExposurePct = totalUSD > 0 ? (held.filter(e => e.inst.sector !== 'Oro / Commodities').reduce((s,e)=>s+e.valUSD,0) / totalUSD) * 100 : 0;
+      const maxEquityByDropPct = Math.min(100, r.maxToleratedDropPct / 0.50);
+
+      // Weighted TER
+      const weightedTER = totalUSD > 0 ? held.reduce((s,e)=>s+(e.valUSD/totalUSD)*(e.inst.expenseRatioPct||0),0) : 0;
+      const coreTER = bucketUSD.NUCLEO > 0 ? held.filter(e=>e.inst.bucket==='NUCLEO').reduce((s,e)=>s+(e.valUSD/bucketUSD.NUCLEO)*(e.inst.expenseRatioPct||0),0) : 0;
+
+      // Global Portfolio Compliance Violations (exact priority order p.16)
+      const violations = [];
+      if (r.emergencyFundMonths < 3) violations.push({ prio:1, rule:'R1', cls:'badge-err', title:'Fondo de emergencia insuficiente', desc:`Tenés ${r.emergencyFundMonths} meses (mínimo 3 a 6 meses antes de invertir).` });
+      if (r.hasHighInterestDebt) violations.push({ prio:1, rule:'R2', cls:'badge-err', title:'Deuda cara activa', desc:'Cancelá primero deudas cuyo interés supere el retorno esperado.' });
+      held.filter(e => e.inst.isLeveraged).forEach(e => violations.push({ prio:1, rule:'R4', cls:'badge-err', title:`Apalancamiento detectado: ${e.inst.symbol}`, desc:`ETF apalancado 2× con TER ${e.inst.expenseRatioPct}%. Violar R4 expone a pérdida permanente.` }));
+
+      if (corePct < r.minCorePct) violations.push({ prio:2, rule:'R9/R10', cls:'badge-warn', title:`Núcleo bajo meta (${corePct.toFixed(1)}% vs ≥${r.minCorePct}%)`, desc:`Satélite + Especulativo suman ${satTotalPct.toFixed(1)}% (tope ≤${r.maxSatellitePct}%). Dirigí aportes nuevos al Núcleo.` });
+      if (specPct > r.maxSpeculativePct) violations.push({ prio:2, rule:'R12', cls:'badge-warn', title:`Especulativo sobre tope (${specPct.toFixed(1)}% vs ≤${r.maxSpeculativePct}%)`, desc:`Posiciones en bucket especulativo superan el máximo permitido de ${r.maxSpeculativePct}%.` });
+      if (equityExposurePct > maxEquityByDropPct) violations.push({ prio:2, rule:'R5/R7', cls:'badge-warn', title:`Exposición renta variable (${equityExposurePct.toFixed(1)}%) supera tu tope (${maxEquityByDropPct.toFixed(0)}%)`, desc:`Con caída tolerada de ${r.maxToleratedDropPct}%, tu tope = ${r.maxToleratedDropPct}% / 50% = ${maxEquityByDropPct.toFixed(0)}%.` });
+      held.filter(e => e.weightPct > r.maxSingleHoldPct).forEach(e => violations.push({ prio:2, rule:'R11/R22', cls:'badge-warn', title:`${e.inst.symbol} supera tope 10% (${e.weightPct.toFixed(1)}%)`, desc:'Supera el máximo absoluto por posición individual (evaluar reducción R22).' }));
+      if (coreTER > r.maxCoreTERPct) violations.push({ prio:3, rule:'R13', cls:'badge-warn', title:`Costo anual del Núcleo (${coreTER.toFixed(2)}%) > ${r.maxCoreTERPct.toFixed(2)}%`, desc:'Revisar costos de los ETFs del núcleo frente a alternativas más baratas.' });
+      held.filter(e => e.inst.thesisBroken).forEach(e => violations.push({ prio:2, rule:'R20', cls:'badge-err', title:`Tesis rota marcada en ${e.inst.symbol}`, desc:'Venta válida según R20.' }));
+
+      // Protocol state (4.7)
+      const protocol = totalPnLPct <= -30 ? PROTOCOL_ROWS[2]
+        : totalPnLPct <= -20 ? PROTOCOL_ROWS[1]
+        : totalPnLPct <= -10 ? PROTOCOL_ROWS[0]
+        : totalPnLPct >= 25 ? PROTOCOL_ROWS[4] : PROTOCOL_ROWS[3];
+
+      // Curve & Stats vs SPY
+      const spy = state.benchmark;
+      const dates = spy.history.map(p => p.date);
+      const curve = []; const pRets = [], bRets = []; let pIdx = 100, bIdx = 100, pk = 100, maxDD = 0;
+      for (let i = 0; i < dates.length; i++) {
+        if (i > 0) {
+          let pr = 0;
+          for (const e of held) {
+            const w = e.valUSD / totalUSD;
+            pr += w * ((e.inst.history[i].close - e.inst.history[i-1].close) / e.inst.history[i-1].close);
+          }
+          const br = (spy.history[i].close - spy.history[i-1].close) / spy.history[i-1].close;
+          pRets.push(pr); bRets.push(br); pIdx *= (1 + pr); bIdx *= (1 + br);
+        }
+        if (pIdx > pk) pk = pIdx;
+        const dd = (pIdx - pk) / pk * 100; if (dd < maxDD) maxDD = dd;
+        curve.push({ date: dates[i], port: pIdx - 100, bench: bIdx - 100, dd });
+      }
+      const rfD = (r.riskFreeRatePct / 100) / 252;
+      const sd = std(pRets), avg = mean(pRets);
+      const sharpe = sd > 0 ? ((avg - rfD) / sd) * Math.sqrt(252) : 0;
+      const activeRets = pRets.map((x, i) => x - bRets[i]);
+      const te = std(activeRets) * Math.sqrt(252);
+      const ir = te > 0 ? (mean(activeRets) * 252) / te : 0;
+      const yearsSig = Math.abs(ir) > 0.05 ? (2 / Math.abs(ir)) ** 2 : 999;
+
+      // Top 8 correlation matrix
+      const topCorr = held.slice().sort((a,b)=>b.valUSD-a.valUSD).slice(0, 8);
+      const corr = topCorr.map(row => ({ sym: row.inst.symbol, vals: topCorr.map(col => row.inst.id === col.inst.id ? 1 : pearson(row.rets, col.rets)) }));
+
+      // Breakdowns
+      const mkBreak = (dim, ext) => {
+        const m = {};
+        held.forEach(e => { const k = ext(e.inst); m[k] = (m[k] || 0) + e.valUSD; });
+        if (dim !== 'bucket' && dim !== 'region') m.Liquidez = (m.Liquidez || 0) + cashUSD;
+        else if (dim === 'bucket') m.NUCLEO = (m.NUCLEO || 0) + cashUSD;
+        const tgt = state.targets[dim] || {};
+        const keys = [...new Set([...Object.keys(tgt), ...Object.keys(m)])];
+        return keys.map((k, i) => {
+          const v = m[k] || 0, actual = totalUSD > 0 ? v / totalUSD * 100 : 0, target = Number(tgt[k] || 0);
+          return { key: k, label: dim === 'bucket' ? bucketLabel(k) : k, color: COLORS[i % COLORS.length], valUSD: v, actualPct: actual, targetPct: target, driftPct: actual - target, deltaUSD: totalUSD * target / 100 - v, needsRebal: Math.abs(actual - target) >= r.rebalanceBandPct };
+        }).sort((a,b)=>Math.max(b.actualPct,b.targetPct)-Math.max(a.actualPct,a.targetPct));
+      };
+
+      return {
+        totalUSD, investedUSD, cashUSD, costUSD, totalPnLUSD, totalPnLPct, realPnLPct, portfolioRecoveryPct, freezeActive,
+        bucketUSD, corePct, satTotalPct, specPct, equityExposurePct, maxEquityByDropPct, weightedTER, coreTER,
+        evaluated, held, violations: violations.sort((a,b)=>a.prio-b.prio), protocol,
+        curve, twr: pIdx - 100, benchRet: bIdx - 100, volAnnual: sd * Math.sqrt(252) * 100, maxDD, sharpe, ir, yearsSig, corr,
+        breakdowns: {
+          bucket: mkBreak('bucket', i => i.bucket),
+          assetClass: mkBreak('assetClass', i => i.assetClass),
+          sector: mkBreak('sector', i => i.sector),
+          region: mkBreak('region', i => i.country),
+        },
+      };
+    }
+
+    // SVG Charts
+    function drawLine(el, curve) {
+      if (!el || !curve || curve.length < 2) { if (el) el.innerHTML = '<div class="py-8 text-center text-xs text-[var(--muted-foreground)]">Sin histórico suficiente para graficar.</div>'; return; }
+      const W=660, H=210, ml=48, mr=14, mt=12, mb=24, pw=W-ml-mr, ph=H-mt-mb;
+      const all = [...curve.map(d=>d.port), ...curve.map(d=>d.bench), 0];
+      const min = Math.min(...all) - 2, max = Math.max(...all) + 2;
+      const x = i => ml + (i/(curve.length-1))*pw;
+      const y = v => mt + ((max-v)/(max-min))*ph;
+      const pl = curve.map((d,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(d.port).toFixed(1)}`).join(' ');
+      const bl = curve.map((d,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(d.bench).toFixed(1)}`).join(' ');
+      let grid='';
+      for(let i=0;i<=4;i++){const v=min+(max-min)*i/4;const yy=y(v);grid+=`<line x1="${ml}" y1="${yy}" x2="${W-mr}" y2="${yy}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="0.8"/><text x="${ml-6}" y="${yy+4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${v>=0?'+':''}${v.toFixed(0)}%</text>`;}
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block">${grid}
+        <path d="${bl}" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <path d="${pl}" fill="none" stroke="var(--primary)" stroke-width="2.2"/>
+        <text x="${ml}" y="${H-4}" font-size="12" fill="var(--muted-foreground)">${curve[0].date.slice(5)}</text>
+        <text x="${W-mr}" y="${H-4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${curve[curve.length-1].date.slice(5)}</text>
+        <rect class="hit" x="${ml}" y="${mt}" width="${pw}" height="${ph}" fill="transparent" style="cursor:crosshair"/>
+      </svg>`;
+      el.querySelector('.hit').addEventListener('mousemove', e => {
+        const r=el.querySelector('svg').getBoundingClientRect();
+        const i=Math.round(Math.max(0,Math.min(1,(((e.clientX-r.left)/r.width)*W-ml)/pw))*(curve.length-1));
+        showTT(e, `<strong>${curve[i].date}</strong><br>Cartera: ${fPct(curve[i].port,true)}<br>S&P 500: ${fPct(curve[i].bench,true)}`);
+      });
+      el.querySelector('.hit').addEventListener('mouseleave', hideTT);
+    }
+
+    function drawMicroValChart(el, e) {
+      const h = (e.inst.history || []).slice(-110);
+      if (!el || h.length < 2) { if (el) el.innerHTML = '<div class="py-8 text-center text-xs text-[var(--muted-foreground)]">Sin histórico suficiente.</div>'; return; }
+      const W=680, H=230, ml=56, mr=110, mt=16, mb=24, pw=W-ml-mr, ph=H-mt-mb;
+      const lvs = [];
+      if (e.hasIV) {
+        lvs.push({ lbl:'Valor Est.', p:e.inst.intrinsicValue, c:'var(--primary)', d:'6,3' });
+        if (e.inst.bucket !== 'NUCLEO') lvs.push({ lbl:'MoS 30%', p:e.entryAtMoS, c:'var(--success)', d:'4,3' });
+      }
+      if (e.isHeld) lvs.push({ lbl:'PPC', p:e.pos.ppc, c:'var(--foreground)', d:'' });
+      const all = [...h.map(x=>x.close), ...lvs.map(l=>l.p)];
+      const min = Math.min(...all)*0.95, max = Math.max(...all)*1.05;
+      const x = i => ml + (i/(h.length-1))*pw;
+      const y = v => mt + ((max-v)/(max-min))*ph;
+      const ln = h.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join(' ');
+      let lastLY = -99;
+      const lvSvg = lvs.sort((a,b)=>y(a.p)-y(b.p)).map(l => {
+        const yy = y(l.p), ly = Math.max(yy, lastLY + 16); lastLY = ly;
+        return `<line x1="${ml}" y1="${yy}" x2="${ml+pw}" y2="${yy}" stroke="${l.c}" stroke-width="1.3" stroke-dasharray="${l.d}"/>
+          <text x="${ml+pw+6}" y="${ly+4}" font-size="12" font-weight="600" fill="${l.c}">${l.lbl} ${l.p>=1000?Math.round(l.p):l.p.toFixed(1)}</text>`;
+      }).join('');
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block">${lvSvg}
+        <path d="${ln}" fill="none" stroke="var(--foreground)" stroke-width="1.9"/>
+        <circle cx="${x(h.length-1)}" cy="${y(h[h.length-1].close)}" r="4.5" fill="var(--primary)"/>
+        <text x="${ml-6}" y="${mt+10}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${max>=1000?Math.round(max):max.toFixed(1)}</text>
+        <text x="${ml-6}" y="${H-mb}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${min>=1000?Math.round(min):min.toFixed(1)}</text>
+      </svg>`;
+    }
+
+    // Master Render
+    function renderAll() {
+      const an = compute();
+      const cur = state.displayCur;
+      document.getElementById('curUSD').className = `px-2.5 py-1 rounded transition ${cur==='USD'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}`;
+      document.getElementById('curARS').className = `px-2.5 py-1 rounded transition ${cur==='ARS'?'bg-[var(--primary)] text-[var(--primary-foreground)]':'text-[var(--muted-foreground)]'}`;
+      document.getElementById('fxSelect').value = state.fxType;
+
+      const indIssues = an.evaluated.filter(e => e.issues.length > 0).length;
+      document.getElementById('navAlertBadge').textContent = indIssues;
+      document.getElementById('navFreezeBadge').hidden = !an.freezeActive;
+
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const a = b.dataset.tab === tab;
+        b.classList.toggle('bg-[var(--card)]', a);
+        b.classList.toggle('text-[var(--primary)]', a);
+        b.classList.toggle('border', a);
+        b.classList.toggle('border-[var(--card-border)]', a);
+        b.classList.toggle('text-[var(--muted-foreground)]', !a);
+      });
+
+      const main = document.getElementById('appMain');
+      if (tab === 'overview') renderOverview(main, an);
+      else if (tab === 'macro') renderMacro(main, an);
+      else if (tab === 'micro') renderMicro(main, an);
+      else if (tab === 'rules') renderRules(main, an);
+      else if (tab === 'ips') renderIPS(main, an);
+
+      if (drawerId) {
+        const e = an.evaluated.find(x => x.inst.id === drawerId);
+        if (e) renderDrawer(e, an);
+      }
+    }
+
+    function renderOverview(el, an) {
+      const cur = state.displayCur;
+      const pBannerCls = an.totalPnLPct <= -10 ? 'badge-warn' : an.totalPnLPct >= 25 ? 'badge-info' : 'badge-ok';
+
+      el.innerHTML = `
+        <!-- Protocol Banner 4.7 -->
+        <section class="p-3.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2 py-0.5 rounded-full font-bold ${pBannerCls}">Protocolo 4.7 · ${esc(an.protocol.label)}</span>
+              ${an.freezeActive ? `<span class="px-2 py-0.5 rounded-full font-bold badge-err">R28: Prohibido cambiar reglas en caída ≥10%</span>` : ''}
+            </div>
+            <div class="text-xs"><strong>Hacé esto:</strong> ${esc(an.protocol.do)}</div>
+            <div class="text-xs text-[var(--muted-foreground)]"><strong>No hagas esto:</strong> ${esc(an.protocol.dont)}</div>
+          </div>
+          <button onclick="goTab('rules')" class="px-3 py-1.5 rounded-md border border-[var(--border)] text-xs font-semibold shrink-0 hover:bg-[var(--background)]">Ver 32 reglas →</button>
+        </section>
+
+        <!-- KPIs -->
+        <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="text-xs text-[var(--muted-foreground)] font-semibold">Patrimonio Cargado</div>
+            <div class="mono text-xl font-bold mt-1">${fMoney(cv(an.totalUSD), cur)}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1">Costo: ${fMoney(cv(an.costUSD), cur)}</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="text-xs text-[var(--muted-foreground)] font-semibold">P&amp;L / Retorno Real</div>
+            <div class="mono text-xl font-bold mt-1 ${an.totalPnLUSD>=0?'text-[var(--success)]':'text-[var(--error)]'}">${fPct(an.totalPnLPct,true)}</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1 mono">Real (infl. ${state.rules.expectedInflationPct}%): ${fPct(an.realPnLPct,true)}</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="text-xs text-[var(--muted-foreground)] font-semibold">Para Recuperar (§3.1)</div>
+            <div class="mono text-xl font-bold mt-1 text-[var(--warning)]">+${an.portfolioRecoveryPct.toFixed(1)}%</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1">Pérdida ${fMoney(cv(an.totalPnLUSD), cur)}</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="text-xs text-[var(--muted-foreground)] font-semibold">Núcleo / Satélite (R9–10)</div>
+            <div class="mono text-xl font-bold mt-1 ${an.corePct<state.rules.minCorePct?'text-[var(--warning)]':'text-[var(--success)]'}">${an.corePct.toFixed(1)}% / ${an.satTotalPct.toFixed(1)}%</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1">Meta: ≥${state.rules.minCorePct}% / ≤${state.rules.maxSatellitePct}%</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] col-span-2 lg:col-span-1">
+            <div class="text-xs text-[var(--muted-foreground)] font-semibold">Especulativo (R12)</div>
+            <div class="mono text-xl font-bold mt-1 ${an.specPct>state.rules.maxSpeculativePct?'text-[var(--error)]':'text-[var(--success)]'}">${an.specPct.toFixed(1)}%</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-1">Tope: ≤${state.rules.maxSpeculativePct}% · ${an.violations.length} alertas</div>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)]">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div>
+                <h2 class="text-sm font-bold">Evolución Estimada vs S&amp;P 500 (benchmark R29)</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">Costo anual ponderado: <strong class="mono">${an.weightedTER.toFixed(2)}%</strong> · Núcleo: <strong class="mono">${an.coreTER.toFixed(2)}%</strong> (meta &lt;${state.rules.maxCoreTERPct.toFixed(2)}%)</p>
+              </div>
+              <div class="text-xs flex gap-3 text-[var(--muted-foreground)]"><span><strong style="color:var(--primary)">—</strong> Cartera</span><span><strong>--</strong> S&P 500</span></div>
+            </div>
+            <div id="ovLine"></div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold">Estructura Actual vs Meta</h2>
+              <button onclick="goTab('macro')" class="text-xs font-semibold text-[var(--link)] hover:underline">Rebalancear →</button>
+            </div>
+            <div class="space-y-3">
+              ${an.breakdowns.bucket.map(b => `
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="font-semibold">${esc(b.label)}</span>
+                    <span class="mono"><strong>${b.actualPct.toFixed(1)}%</strong> <span class="text-[var(--muted-foreground)]">/ ${b.targetPct}%</span></span>
+                  </div>
+                  <div class="relative h-2.5 rounded-full bg-[var(--background)]">
+                    <div class="h-full rounded-full" style="width:${Math.min(100,b.actualPct)}%; background:${b.color}"></div>
+                    <div class="absolute -top-0.5 w-0.5 h-3.5 bg-[var(--foreground)]" style="left:${Math.min(100,b.targetPct)}%"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="pt-2 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+              Tope acciones según caída tolerada (${state.rules.maxToleratedDropPct}%): <strong class="mono text-[var(--foreground)]">${an.maxEquityByDropPct.toFixed(0)}%</strong> (actual: ${an.equityExposurePct.toFixed(1)}%).
+            </div>
+          </div>
+        </section>
+
+        <!-- Priority Compliance Queue -->
+        <section class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold">Prioridades de Cumplimiento (orden pág. 16)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">1º Sobrevivir → 2º Cumplir el plan → 3º Reducir costos → 4º Retorno.</p>
+            </div>
+            <button onclick="goTab('micro')" class="text-xs font-semibold text-[var(--link)] hover:underline">Revisar las 21 posiciones →</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            ${an.violations.map(v => `
+              <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] flex items-start gap-2.5 text-xs">
+                <span class="px-2 py-0.5 rounded-full font-bold shrink-0 ${v.cls}">${v.prio}º · ${esc(v.rule)}</span>
+                <div class="min-w-0">
+                  <div class="font-bold">${esc(v.title)}</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">${esc(v.desc)}</div>
+                </div>
+              </div>
+            `).join('') || '<p class="text-xs text-[var(--success)]">Todas las reglas globales se cumplen.</p>'}
+          </div>
+        </section>
+      `;
+      drawLine(el.querySelector('#ovLine'), an.curve);
+    }
+
+    function renderMacro(el, an) {
+      const cur = state.displayCur, r = state.rules;
+      const slices = an.breakdowns[macroDim];
+      const rawNeeds = slices.map(s => rebalMode === 'full' ? s.deltaUSD : Math.max(0, (an.totalUSD + inflowUSD) * s.targetPct / 100 - s.valUSD));
+      const sumPos = rawNeeds.reduce((a,b)=>a+(b>0?b:0),0);
+
+      // 30-year cost drag formula (§3.8 p.10)
+      const years = 30, gross = 0.07, baseCap = an.totalUSD;
+      const fvLowCost = baseCap * Math.pow(1 + gross - 0.0008, years);
+      const fvCurrent = baseCap * Math.pow(1 + gross - an.weightedTER / 100, years);
+      const costDragUSD = Math.max(0, fvLowCost - fvCurrent);
+
+      el.innerHTML = `
+        <!-- Rule 5-7 Risk Capacity Calculator -->
+        <section class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold">Tope de Acciones según Caída Tolerada (R5–R7, pág. 17)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Supone que las acciones caen 50% y el resto no cambia: <strong>Tope = Caída tolerada ÷ 50%</strong>.</p>
+            </div>
+            <span class="mono text-sm font-bold text-[var(--primary)]">Caída tolerada: ${r.maxToleratedDropPct}% (${fMoney(cv(an.totalUSD * r.maxToleratedDropPct/100), cur)})</span>
+          </div>
+          <input id="tolRange" type="range" min="10" max="35" step="5" value="${r.maxToleratedDropPct}" class="w-full" />
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Tope en acciones</div><div class="mono text-base font-bold mt-0.5">${an.maxEquityByDropPct.toFixed(0)}%</div></div>
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Tu exposición actual</div><div class="mono text-base font-bold mt-0.5 ${an.equityExposurePct>an.maxEquityByDropPct?'text-[var(--warning)]':'text-[var(--success)]'}">${an.equityExposurePct.toFixed(1)}%</div></div>
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Quedaría tras −50% acc.</div><div class="mono text-base font-bold mt-0.5">${fMoney(cv(an.totalUSD * (1 - (an.equityExposurePct/100)*0.5)), cur)}</div></div>
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Pérdida en ese estrés</div><div class="mono text-base font-bold text-[var(--error)] mt-0.5">−${((an.equityExposurePct/100)*50).toFixed(1)}%</div></div>
+          </div>
+        </section>
+
+        <!-- Rebalance Table (R25-R26) -->
+        <section class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold">Rebalanceo Disciplinado (banda ±${r.rebalanceBandPct} pp · ${esc(r.rebalanceMonth)})</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Orden R26: <strong>1º aportes nuevos → 2º dividendos → 3º ventas</strong>.</p>
+            </div>
+            <div class="flex flex-wrap gap-1 text-xs">
+              ${[['bucket','Núcleo/Sat.'],['assetClass','Clase'],['sector','Sector'],['region','Región']].map(([k,l])=>`<button data-md="${k}" class="px-2.5 py-1 rounded border font-semibold ${macroDim===k?'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent':'border-[var(--border)] text-[var(--muted-foreground)]'}">${l}</button>`).join('')}
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button data-rm="inflow" class="px-2.5 py-1 rounded border ${rebalMode==='inflow'?'border-[var(--primary)] text-[var(--primary)] font-semibold':'border-[var(--border)] text-[var(--muted-foreground)]'}">1º Aporte nuevo (recomendado R26)</button>
+            <button data-rm="full" class="px-2.5 py-1 rounded border ${rebalMode==='full'?'border-[var(--primary)] text-[var(--primary)] font-semibold':'border-[var(--border)] text-[var(--muted-foreground)]'}">Rebalanceo completo</button>
+            ${rebalMode==='inflow'?`<label class="inline-flex items-center gap-1">Monto USD: <input id="inflowInp" type="number" value="${inflowUSD}" class="w-24 h-7 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>`:''}
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead class="bg-[var(--background)] text-[var(--muted-foreground)]">
+                <tr><th class="text-left px-3 py-2">Categoría</th><th class="text-right px-2 py-2">Actual</th><th class="text-right px-2 py-2">Real %</th><th class="text-right px-2 py-2">Objetivo %</th><th class="text-right px-2 py-2">Desvío</th><th class="text-right px-2 py-2">Acción sugerida</th><th class="text-center px-3 py-2">Estado</th></tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)]">
+                ${slices.map((s,i)=>{
+                  const sug = rebalMode==='inflow' && sumPos>0 ? (Math.max(0,rawNeeds[i])/sumPos)*inflowUSD : rawNeeds[i];
+                  const buy = rebalMode==='inflow' ? sug > 20 : (s.needsRebal && sug > 20);
+                  const sell = rebalMode==='full' && s.needsRebal && sug < -20;
+                  return `<tr>
+                    <td class="px-3 py-2 font-semibold">${esc(s.label)}</td>
+                    <td class="text-right px-2 py-2 mono">${fMoney(cv(s.valUSD), cur)}</td>
+                    <td class="text-right px-2 py-2 mono">${s.actualPct.toFixed(1)}%</td>
+                    <td class="text-right px-2 py-2 mono">${s.targetPct}%</td>
+                    <td class="text-right px-2 py-2 mono ${s.needsRebal?'text-[var(--warning)] font-semibold':'text-[var(--muted-foreground)]'}">${fPct(s.driftPct,true)}</td>
+                    <td class="text-right px-2 py-2 mono ${buy?'text-[var(--success)]':sell?'text-[var(--error)]':'text-[var(--muted-foreground)]'}">${sug>0?'+':''}${fMoney(cv(sug), cur)}</td>
+                    <td class="text-center px-3 py-2"><span class="px-2 py-0.5 rounded-full font-semibold ${buy?'badge-ok':sell?'badge-err':'badge-mut'}">${buy?(rebalMode==='inflow'?'Aportar':'Comprar'):sell?'Reducir':'En banda'}</span></td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Cost Drag (§3.8) & Statistical Significance (§3.3) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-2.5 text-xs">
+            <h2 class="text-sm font-bold">Impacto de Costos a 30 años (§3.8, pág. 10)</h2>
+            <p class="text-[var(--muted-foreground)]">Al 7% bruto anual sobre tus ${fMoney(cv(baseCap), cur)}, comparar tu TER ponderado actual (<strong>${an.weightedTER.toFixed(2)}%</strong>) contra un núcleo de bajo costo (0,08%):</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Con TER 0,08%</div><div class="mono text-base font-bold text-[var(--success)]">${fMoney(cv(fvLowCost), cur, true)}</div></div>
+              <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Con tu TER (${an.weightedTER.toFixed(2)}%)</div><div class="mono text-base font-bold">${fMoney(cv(fvCurrent), cur, true)}</div></div>
+            </div>
+            <div class="text-[var(--muted-foreground)]">Diferencia perdida por costos en 30 años: <strong class="mono text-[var(--error)]">${fMoney(cv(costDragUSD), cur)}</strong> (sin contar impuestos ni rotación).</div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-2.5 text-xs">
+            <h2 class="text-sm font-bold">Suerte vs. Habilidad (§3.3 &amp; Fórmulas pág. 23)</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Volatilidad</div><div class="mono text-sm font-bold">${an.volAnnual.toFixed(1)}%</div></div>
+              <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Sharpe</div><div class="mono text-sm font-bold">${an.sharpe.toFixed(2)}</div></div>
+              <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Ratio Info (IR)</div><div class="mono text-sm font-bold">${an.ir.toFixed(2)}</div></div>
+              <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Años p/ t=2</div><div class="mono text-sm font-bold">${an.yearsSig>99?'>99':an.yearsSig.toFixed(1)} a.</div></div>
+            </div>
+            <p class="text-[var(--muted-foreground)]">Fórmula: <code>años ≈ (2 / IR)²</code>. Un buen gestor con IR = 0,5 necesita ~16 años para demostrar habilidad estadística frente al azar (R31).</p>
+          </div>
+        </section>
+
+        <!-- Correlation Heatmap -->
+        <section class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-x-auto">
+          <h2 class="text-sm font-bold mb-1">Matriz de Correlación · Detector de Falsa Diversificación (§3.4)</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mb-3">Tener muchas acciones tecnológicas/IA con alta correlación reduce menos el riesgo de lo que parece.</p>
+          <table class="mx-auto border-separate border-spacing-1 text-xs mono">
+            <thead><tr><th></th>${an.corr.map(c=>`<th class="px-2 text-[var(--muted-foreground)]">${esc(c.sym)}</th>`).join('')}</tr></thead>
+            <tbody>${an.corr.map((row,ri)=>`<tr><th class="text-right pr-2 text-[var(--muted-foreground)]">${esc(row.sym)}</th>${row.vals.map((v,ci)=>{
+              const bg = ri===ci ? 'var(--background)' : v>=0 ? `color-mix(in srgb, var(--primary) ${Math.round(Math.min(72,Math.max(10,v*72)))}%, transparent)` : `color-mix(in srgb, var(--error) ${Math.round(Math.min(68,Math.max(12,Math.abs(v)*68)))}%, transparent)`;
+              return `<td class="px-2.5 py-2 rounded text-center font-semibold" style="background:${bg}">${v.toFixed(2)}</td>`;
+            }).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </section>
+      `;
+
+      el.querySelector('#tolRange').oninput = (ev) => {
+        if (an.freezeActive) { toast('R28: Prohibido cambiar parámetros de riesgo durante una caída ≥10%.'); ev.target.value = r.maxToleratedDropPct; return; }
+        state.rules.maxToleratedDropPct = Number(ev.target.value); persist(); renderAll();
+      };
+      el.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{macroDim=b.dataset.md;renderAll();});
+      el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{rebalMode=b.dataset.rm;renderAll();});
+      const ii = el.querySelector('#inflowInp'); if (ii) ii.onchange = () => { inflowUSD = Math.max(0, Number(ii.value || 0)); renderAll(); };
+    }
+
+    function renderMicro(el, an) {
+      const r = state.rules;
+      const items = an.held.filter(e => {
+        if (microFilter.bucket !== 'ALL' && e.inst.bucket !== microFilter.bucket) return false;
+        if (microFilter.status === 'ISSUES' && !e.issues.length) return false;
+        if (microFilter.status === 'MOS' && !(e.mosPct !== null && e.mosPct >= r.minMarginOfSafetyPct)) return false;
+        if (microFilter.status === 'OVER' && !(e.mosPct !== null && e.mosPct < 0)) return false;
+        if (microFilter.q && !(e.inst.symbol + e.inst.name + e.inst.sector).toLowerCase().includes(microFilter.q.toLowerCase())) return false;
+        return true;
+      }).sort((a,b)=>a.status.prio - b.status.prio || b.valUSD - a.valUSD);
+
+      el.innerHTML = `
+        <div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--card)] text-xs">
+          <strong>Recordatorio §4.5 (Venta):</strong> que una acción haya bajado o subido <strong>NO es motivo para vender</strong>. Solo se vende por: <strong>R20</strong> tesis rota · <strong>R21</strong> supera valor · <strong>R22</strong> tope/rebalanceo · <strong>R23</strong> uso del dinero · <strong>R24</strong> reemplazo más barato.
+        </div>
+        <section class="rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-hidden">
+          <div class="p-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+            <input id="micQ" type="search" value="${esc(microFilter.q)}" placeholder="Buscar ticker, empresa o sector..." class="w-full sm:w-64 h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs"/>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              ${[['ALL','Todos'],['NUCLEO','Núcleo'],['SATELITE','Satélite'],['ESPECULATIVO','Especulativo']].map(([k,l])=>`<button data-bk="${k}" class="px-2.5 py-1 rounded-full border font-medium ${microFilter.bucket===k?'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent':'border-[var(--border)] text-[var(--muted-foreground)]'}">${l}</button>`).join('')}
+              <span class="border-l border-[var(--border)] mx-1"></span>
+              ${[['ALL','Todo estado'],['ISSUES','Con alerta'],['MOS','MoS ≥30%'],['OVER','Sobrevalorada']].map(([k,l])=>`<button data-st="${k}" class="px-2.5 py-1 rounded-full border font-medium ${microFilter.status===k?'border-[var(--primary)] text-[var(--primary)] font-semibold':'border-[var(--border)] text-[var(--muted-foreground)]'}">${l}</button>`).join('')}
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead class="bg-[var(--background)] text-[var(--muted-foreground)]">
+                <tr>
+                  <th class="text-left px-3 py-2">Activo / Cubo</th>
+                  <th class="text-right px-2 py-2">Precio</th>
+                  <th class="text-right px-2 py-2">Valor Est.</th>
+                  <th class="text-right px-2 py-2">Margen Seg.</th>
+                  <th class="text-right px-2 py-2">P&amp;L %</th>
+                  <th class="text-right px-2 py-2">p/ Recup.</th>
+                  <th class="text-right px-2 py-2">Peso</th>
+                  <th class="text-right px-2 py-2">TER</th>
+                  <th class="text-center px-3 py-2">Estado Regla</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)]">
+                ${items.map(e => `
+                  <tr data-open="${esc(e.inst.id)}" class="cursor-pointer hover:bg-[var(--background)]">
+                    <td class="px-3 py-2">
+                      <div class="flex items-center gap-1.5">
+                        <span class="mono font-bold">${esc(e.inst.symbol)}</span>
+                        <span class="px-1.5 py-0.5 rounded text-xs ${e.inst.bucket==='NUCLEO'?'badge-ok':e.inst.bucket==='ESPECULATIVO'?'badge-err':'badge-mut'}">${bucketLabel(e.inst.bucket)}</span>
+                      </div>
+                      <div class="text-[var(--muted-foreground)] truncate max-w-[165px]">${esc(e.inst.name)}</div>
+                    </td>
+                    <td class="text-right px-2 py-2 mono whitespace-nowrap">${fPrice(cv(e.inst.currentPrice), state.displayCur)}</td>
+                    <td class="text-right px-2 py-2 mono whitespace-nowrap text-[var(--muted-foreground)]">${e.hasIV?fPrice(cv(e.inst.intrinsicValue), state.displayCur):'—'}</td>
+                    <td class="text-right px-2 py-2 mono font-semibold whitespace-nowrap ${e.mosPct===null?'text-[var(--muted-foreground)]':e.mosPct>=r.minMarginOfSafetyPct?'text-[var(--success)]':e.mosPct<0?'text-[var(--error)]':''}">${e.mosPct!==null?fPct(e.mosPct):'—'}</td>
+                    <td class="text-right px-2 py-2 mono font-semibold whitespace-nowrap ${e.pnlPct>=0?'text-[var(--success)]':'text-[var(--error)]'}">${fPct(e.pnlPct,true)}</td>
+                    <td class="text-right px-2 py-2 mono whitespace-nowrap ${e.recPct>50?'text-[var(--error)]':'text-[var(--muted-foreground)]'}">${e.recPct>0?'+'+e.recPct.toFixed(0)+'%':'—'}</td>
+                    <td class="text-right px-2 py-2 mono whitespace-nowrap ${e.weightPct>r.maxSingleHoldPct?'text-[var(--error)] font-bold':e.weightPct>r.maxSingleBuyPct && e.inst.bucket!=='NUCLEO'?'text-[var(--warning)]':''}">${e.weightPct.toFixed(1)}%</td>
+                    <td class="text-right px-2 py-2 mono whitespace-nowrap ${e.inst.expenseRatioPct>r.maxCoreTERPct?'text-[var(--warning)] font-semibold':'text-[var(--muted-foreground)]'}">${e.inst.expenseRatioPct>0?e.inst.expenseRatioPct.toFixed(2)+'%':'—'}</td>
+                    <td class="text-center px-3 py-2"><span class="px-2 py-0.5 rounded-full font-semibold whitespace-nowrap ${e.status.cls}">${esc(e.status.label)}</span></td>
+                  </tr>
+                `).join('') || '<tr><td colspan="9" class="py-8 text-center text-[var(--muted-foreground)]">Sin activos para ese filtro.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+      el.querySelectorAll('[data-bk]').forEach(b=>b.onclick=()=>{microFilter.bucket=b.dataset.bk;renderAll();});
+      el.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{microFilter.status=b.dataset.st;renderAll();});
+      const q = el.querySelector('#micQ'); q.oninput = () => { microFilter.q = q.value; renderAll(); const n = document.getElementById('micQ'); if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);} };
+      el.querySelectorAll('[data-open]').forEach(tr => tr.onclick = () => { drawerId = tr.dataset.open; drawerTab = 'diag'; document.getElementById('drawerWrap').hidden = false; renderAll(); });
+    }
+
+    function renderRules(el, an) {
+      const r = state.rules;
+      const satList = an.held.filter(e=>e.inst.bucket!=='NUCLEO');
+      const r11Over10 = an.held.filter(e=>e.weightPct > r.maxSingleHoldPct).length;
+      const r11Over5 = satList.filter(e=>e.weightPct > r.maxSingleBuyPct).length;
+      const r14OkCount = an.held.filter(e=>(e.inst.simpleExplanation||'').trim().length > 10).length;
+      const r16OkCount = satList.filter(e=>(e.inst.edge||'').trim().length > 10 && (e.inst.invalidationTrigger||'').trim().length > 10).length;
+      const r22RebalBuckets = an.breakdowns.bucket.filter(b=>b.needsRebal).length;
+      const rules32 = [
+        [1,  '4.1', 'No invertir sin 3–6 meses de gastos en efectivo', r.emergencyFundMonths >= 3, `${r.emergencyFundMonths} m.`, 'Malkiel, Housel'],
+        [2,  '4.1', 'Cancelar deudas cuyo interés supere el retorno esperado', !r.hasHighInterestDebt, r.hasHighInterestDebt?'Pendiente':'OK', 'Criterio propio'],
+        [3,  '4.1', 'Dinero para <5 años no va a acciones', r.horizonYears >= 5, `${r.horizonYears} a.`, 'Bernstein, Malkiel'],
+        [4,  '4.1', 'Sin dinero prestado ni apalancamiento/pérdida ilimitada', !an.held.some(e=>e.inst.isLeveraged), an.held.some(e=>e.inst.isLeveraged)?'Apalancado':'OK', 'Marks, Housel'],
+        [5,  '4.2', 'Fijar caída máxima tolerada en dinero (tope = caída/50%)', an.equityExposurePct <= an.maxEquityByDropPct, `${an.equityExposurePct.toFixed(0)}% / ${an.maxEquityByDropPct.toFixed(0)}%`, 'Bernstein'],
+        [6,  '4.2', 'Usar el menor entre riesgo que podés asumir y que tolerás', true, 'Activo', 'Malkiel'],
+        [7,  '4.2', 'Mantener acciones entre 25% y 75%', an.equityExposurePct >= 25 && an.equityExposurePct <= 75, `${an.equityExposurePct.toFixed(1)}%`, 'Graham'],
+        [8,  '4.2', 'Cambiar asignación solo si cambia tu vida', true, 'Manual', 'Bogle, Swensen'],
+        [9,  '4.3', 'Núcleo ≥ 80% (índices amplios, bonos calidad, efectivo)', an.corePct >= r.minCorePct, `${an.corePct.toFixed(1)}%`, 'Malkiel, Bogle'],
+        [10, '4.3', 'Satélite ≤ 20% para acciones sueltas u otras ideas', an.satTotalPct <= r.maxSatellitePct, `${an.satTotalPct.toFixed(1)}%`, 'Malkiel'],
+        [11, '4.3', 'Acción individual: ≤5% compra, ≤10% por suba', r11Over10 === 0 && r11Over5 === 0, `${r11Over10} >10% · ${r11Over5} >5%`, 'Graham, Marks'],
+        [12, '4.3', 'Volátiles/especulativos ≤ 5% total dentro del satélite', an.specPct <= r.maxSpeculativePct, `${an.specPct.toFixed(1)}%`, 'Graham'],
+        [13, '4.3', 'Costo anual del núcleo < 0,30%', an.coreTER <= r.maxCoreTERPct, `${an.coreTER.toFixed(2)}%`, 'Bogle'],
+        [14, '4.3', 'No comprar nada que no expliques en 2 frases', r14OkCount === an.held.length, `${r14OkCount}/${an.held.length}`, 'Swensen'],
+        [15, '4.4', 'Núcleo: aporte automático en fecha fija sin mirar precio', true, 'IPS', 'Malkiel, Bogle'],
+        [16, '4.4', 'Satélite: tesis escrita + por qué se equivoca + invalidación', r16OkCount === satList.length, `${r16OkCount}/${satList.length}`, 'Marks'],
+        [17, '4.4', 'Margen de seguridad ≥ 30% al comprar satélite', true, `${r.minMarginOfSafetyPct}%`, 'Graham'],
+        [18, '4.4', 'Esperar 48 horas entre decisión y compra', true, `${state.coolingQueue.length} en espera`, 'Housel'],
+        [19, '4.4', 'Tamaño = pérdida máx. aceptada ÷ caída posible (máx 5%)', true, 'Calc. activa', 'Marks, G-K'],
+        [20, '4.5', 'Venta válida: la tesis se rompió', !an.held.some(e=>e.inst.thesisBroken), `${an.held.filter(e=>e.inst.thesisBroken).length} rotas`, 'Marks'],
+        [21, '4.5', 'Venta válida: precio supera con claridad el valor (satélite)', !an.held.some(e=>e.inst.bucket!=='NUCLEO'&&e.mosPct!==null&&e.mosPct<0), `${an.held.filter(e=>e.inst.bucket!=='NUCLEO'&&e.mosPct!==null&&e.mosPct<0).length} caras`, 'Graham'],
+        [22, '4.5', 'Venta válida: se superó un límite o toca rebalancear', r11Over10 === 0 && r22RebalBuckets === 0, `${r11Over10} >10% · ${r22RebalBuckets} desvíos`, 'Swensen'],
+        [23, '4.5', 'Venta válida: momento de usar el dinero según plan', true, 'IPS', 'Bernstein'],
+        [24, '4.5', 'Venta válida: reemplazo equivalente más barato tras costos', !an.held.some(e=>e.inst.bucket==='NUCLEO'&&e.inst.expenseRatioPct>r.maxCoreTERPct), `${an.held.filter(e=>e.inst.bucket==='NUCLEO'&&e.inst.expenseRatioPct>r.maxCoreTERPct).length} núcleo caro`, 'Bogle'],
+        [25, '4.6', 'Revisar en fecha fija anual; actuar si desvío ≥ 5 pp', r22RebalBuckets === 0, `±${r.rebalanceBandPct}pp (${r22RebalBuckets})`, 'Swensen, Bern.'],
+        [26, '4.6', 'Rebalancear: 1º aportes, 2º dividendos, 3º ventas', true, 'Activo', 'Bogle'],
+        [27, '4.6', 'No saltear un rebalanceo por miedo', true, 'Disciplina', 'Swensen, Graham'],
+        [28, '4.7', 'En caída ≥ 10% queda prohibido cambiar las reglas', !an.freezeActive, an.freezeActive?'BLOQUEADO':'Libre', 'Housel, Marks'],
+        [29, '4.8', 'Medir contra índice equivalente tras costos e impuestos', true, 'vs SPY', 'Bogle'],
+        [30, '4.8', 'Registrar cada decisión del satélite (diario)', true, `${state.transactions.length} reg.`, 'Marks'],
+        [31, '4.8', 'Tras 5 años: si no supera al índice, pasar al núcleo', true, 'En curso', 'Grinold-Kahn'],
+        [32, '4.8', 'Cambiar regla solo por escrito + 30 días de espera', true, `${state.ruleChangeRequests.length} pend.`, 'Criterio propio'],
+      ];
+
+      el.innerHTML = `
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3 text-xs">
+            <h2 class="text-sm font-bold">Checklist Pre-Inversión (4.1) &amp; Parámetros</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="space-y-1">Fondo emergencia (meses)<input id="pEF" type="number" min="0" max="24" value="${r.emergencyFundMonths}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+              <label class="space-y-1">Horizonte (años)<input id="pHor" type="number" min="1" max="40" value="${r.horizonYears}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+              <label class="space-y-1">Inflación anual esp. (%)<input id="pInf" type="number" step="0.5" value="${r.expectedInflationPct}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+              <label class="space-y-1">Pérdida máx./idea R19 (%)<input id="pLoss" type="number" step="0.25" value="${r.maxLossPerIdeaPct}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+            </div>
+            <label class="flex items-center justify-between pt-1"><span>Tengo deudas con interés mayor al retorno esperado (R2)</span><input id="pDebt" type="checkbox" ${r.hasHighInterestDebt?'checked':''} class="accent-[var(--primary)]"/></label>
+            ${an.freezeActive ? `<div class="p-2.5 rounded-lg badge-warn font-medium"><strong>R28 Activa:</strong> la cartera cae ${an.totalPnLPct.toFixed(1)}%. No se permite bajar la disciplina ahora. Si igual querés proponer un cambio, usá la solicitud escrita de 30 días (R32).</div>` : ''}
+          </div>
+
+          <!-- 48h Cooling Queue (R18) & 30d Rule Change (R32) -->
+          <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3 text-xs">
+            <h2 class="text-sm font-bold">Espera 48h (R18) &amp; Cambios de Regla 30d (R32)</h2>
+            <div>
+              <div class="font-semibold text-[var(--muted-foreground)] mb-1">Compras satélite en enfriamiento (${state.coolingQueue.length}):</div>
+              ${state.coolingQueue.map(c => {
+                const remMs = Date.parse(c.unlockAt) - Date.now();
+                const remHrs = Math.max(0, Math.ceil(remMs / 3600000));
+                const ready = remMs <= 0;
+                return `<div class="p-2 rounded bg-[var(--background)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <span><strong class="mono">${esc(c.symbol)}</strong> · ${c.qty} u. a $${c.price} <span class="text-[var(--muted-foreground)]">${ready ? '(lista para ejecutar)' : `(⏳ faltan ${remHrs}h · ${c.unlockAt.slice(0,10)})`}</span></span>
+                  <div class="flex gap-1">
+                    <button data-exec-cool="${c.id}" class="px-2 py-0.5 rounded font-semibold ${ready ? 'badge-ok' : 'badge-mut'}">${ready ? 'Ejecutar' : 'Esperar 48h'}</button>
+                    <button data-del-cool="${c.id}" class="px-2 py-0.5 rounded badge-err">Descartar</button>
+                  </div>
+                </div>`;
+              }).join('') || '<p class="text-[var(--muted-foreground)]">Sin compras en espera. Usá «+ Operación» para pasar una compra por el checklist 4.10.</p>'}
+            </div>
+            <div class="pt-2 border-t border-[var(--border)] space-y-2">
+              <div class="font-semibold text-[var(--muted-foreground)]">Proponer cambio de regla por escrito (R32 · 30 días):</div>
+              <div class="flex gap-2">
+                <input id="r32Input" placeholder="Ej: Subir tope especulativo a 7% porque..." class="flex-1 h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)]"/>
+                <button id="r32Btn" class="px-3 h-8 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Registrar</button>
+              </div>
+              ${state.ruleChangeRequests.map(q=>`<div class="text-[var(--muted-foreground)]">• ${esc(q.reason)} <span class="mono">(revisar ${q.unlockDate})</span></div>`).join('')}
+            </div>
+          </div>
+        </section>
+
+        <!-- All 32 rules live audit -->
+        <section class="rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-hidden">
+          <div class="p-3.5 border-b border-[var(--border)] flex items-center justify-between">
+            <h2 class="text-sm font-bold">Auditoría Completa · Las 32 Reglas del PDF</h2>
+            <span class="mono text-xs text-[var(--muted-foreground)]">${rules32.filter(x=>x[3]).length}/32 en cumplimiento</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead class="bg-[var(--background)] text-[var(--muted-foreground)]"><tr><th class="px-3 py-2 text-left">N.º</th><th class="px-2 py-2 text-left">Bloque</th><th class="px-2 py-2 text-left">Regla</th><th class="px-2 py-2 text-left">Estado</th><th class="px-2 py-2 text-left">Base</th><th class="px-3 py-2 text-center">Check</th></tr></thead>
+              <tbody class="divide-y divide-[var(--border)]">
+                ${rules32.map(([n,sec,txt,ok,val,src])=>`<tr>
+                  <td class="px-3 py-2 mono font-bold">R${n}</td>
+                  <td class="px-2 py-2 mono text-[var(--muted-foreground)]">${sec}</td>
+                  <td class="px-2 py-2">${esc(txt)}</td>
+                  <td class="px-2 py-2 mono">${esc(val)}</td>
+                  <td class="px-2 py-2 text-[var(--muted-foreground)]">${esc(src)}</td>
+                  <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full font-semibold ${ok?'badge-ok':'badge-err'}">${ok?'Cumple':'Alerta'}</span></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+
+      el.querySelector('#pEF').onchange = e => { state.rules.emergencyFundMonths = Math.max(0, Number(e.target.value||0)); persist(); renderAll(); };
+      el.querySelector('#pHor').onchange = e => { state.rules.horizonYears = Math.max(1, Number(e.target.value||1)); persist(); renderAll(); };
+      el.querySelector('#pInf').onchange = e => { state.rules.expectedInflationPct = Math.max(0, Number(e.target.value||0)); persist(); renderAll(); };
+      el.querySelector('#pLoss').onchange = e => {
+        if (an.freezeActive) { e.target.value = r.maxLossPerIdeaPct; toast('R28: Bloqueado en caída ≥10%. Proponé el cambio por escrito (R32).'); return; }
+        state.rules.maxLossPerIdeaPct = Math.max(0.1, Number(e.target.value||1)); persist(); renderAll();
+      };
+      el.querySelector('#pDebt').onchange = e => { state.rules.hasHighInterestDebt = e.target.checked; persist(); renderAll(); };
+      el.querySelector('#r32Btn').onclick = () => {
+        const txt = el.querySelector('#r32Input').value.trim(); if(!txt) return;
+        const unlock = new Date(Date.now() + 30*86400000).toISOString().slice(0,10);
+        state.ruleChangeRequests.unshift({ reason: txt, unlockDate: unlock });
+        persist(); renderAll(); toast(`Registrado (R32). Revisable el ${unlock}.`);
+      };
+      el.querySelectorAll('[data-del-cool]').forEach(b=>b.onclick=()=>{ state.coolingQueue = state.coolingQueue.filter(c=>String(c.id)!==b.dataset.delCool); persist(); renderAll(); });
+      el.querySelectorAll('[data-exec-cool]').forEach(b=>b.onclick=()=>{
+        const c = state.coolingQueue.find(x=>String(x.id)===b.dataset.execCool); if(!c) return;
+        const remMs = Date.parse(c.unlockAt) - Date.now();
+        if (remMs > 0) {
+          const hrs = Math.ceil(remMs / 3600000);
+          toast(`R18 activa: faltan ${hrs}h de espera obligatoria antes de ejecutar ${c.symbol}.`);
+          return;
+        }
+        state.transactions.push({ id:Date.now(), date:'2026-12-26', instrumentId:c.symbol, type:'BUY', qty:c.qty, price:c.price, fee:0, currency:'USD', reasonCode:'R18', notes:'Ejecutado tras espera 48h' });
+        state.coolingQueue = state.coolingQueue.filter(x=>x.id!==c.id);
+        persist(); renderAll(); toast(`Compra de ${c.symbol} registrada.`);
+      });
+    }
+
+    function renderIPS(el) {
+      const fields = [
+        ['goalAndDate', 'Objetivo y fecha'],
+        ['emergencyFund', 'Fondo de emergencia'],
+        ['periodicContribution', 'Aporte periódico y día'],
+        ['maxToleratedDrop', 'Caída máxima que tolero (en dinero)'],
+        ['targetAllocation', 'Asignación objetivo'],
+        ['coreFundsAndCost', 'Núcleo: fondos y costo'],
+        ['satelliteCapAndRules', 'Satélite: tope y reglas'],
+        ['rebalanceDateAndBand', 'Fecha anual y banda de rebalanceo'],
+        ['willNotDo', 'Lo que no voy a hacer'],
+        ['nextReview', 'Próxima revisión'],
+        ['signatureAndDate', 'Firma y fecha'],
+      ];
+      const txs = state.transactions.slice().reverse();
+      el.innerHTML = `
+        <section class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold">Tu Sistema en una Hoja (Sección 4.11, pág. 20)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Política de inversión personal. Escribila con calma y revisala solo según el calendario.</p>
+            </div>
+            <button id="saveIPS" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">Guardar hoja</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            ${fields.map(([k,l])=>`<label class="space-y-1 ${k==='willNotDo'?'md:col-span-2':''}">
+              <span class="font-semibold text-[var(--muted-foreground)]">${l}</span>
+              <input data-ips="${k}" value="${esc(state.ips[k]||'')}" class="w-full h-9 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)]"/>
+            </label>`).join('')}
+          </div>
+        </section>
+
+        <section class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="font-bold">Mensual (5 min)</div><div class="text-[var(--muted-foreground)] mt-0.5">Confirmar que salió el aporte automático.</div></div>
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="font-bold">Semestral (1 hora)</div><div class="text-[var(--muted-foreground)] mt-0.5">Revisar tesis y topes del satélite.</div></div>
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="font-bold">Anual (2 horas)</div><div class="text-[var(--muted-foreground)] mt-0.5">Rebalancear, sumar costos y comparar vs índice.</div></div>
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]"><div class="font-bold">Cambio de vida</div><div class="text-[var(--muted-foreground)] mt-0.5">Revisar objetivo, plazo y asignación.</div></div>
+        </section>
+
+        <section class="rounded-xl bg-[var(--card)] border border-[var(--card-border)] overflow-hidden">
+          <div class="p-3.5 border-b border-[var(--border)] flex items-center justify-between">
+            <h2 class="text-sm font-bold">Diario de Decisiones &amp; Operaciones (R30 · ${txs.length})</h2>
+            <button onclick="openTx()" class="px-3 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">+ Operación</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead class="bg-[var(--background)] text-[var(--muted-foreground)]"><tr><th class="text-left px-3 py-2">Fecha</th><th class="text-left px-2 py-2">Tipo</th><th class="text-left px-2 py-2">Activo</th><th class="text-left px-2 py-2">Regla / Motivo</th><th class="text-right px-2 py-2">Cant.</th><th class="text-right px-2 py-2">Precio</th><th class="text-right px-3 py-2"></th></tr></thead>
+              <tbody class="divide-y divide-[var(--border)]">
+                ${txs.map(t=>`<tr>
+                  <td class="px-3 py-2 mono">${t.date}</td>
+                  <td class="px-2 py-2"><span class="px-2 py-0.5 rounded-full font-semibold ${t.type==='BUY'?'badge-info':t.type==='SELL'?'badge-warn':'badge-ok'}">${t.type}</span></td>
+                  <td class="px-2 py-2 mono font-bold">${esc(t.instrumentId||'Liquidez')}</td>
+                  <td class="px-2 py-2 text-[var(--muted-foreground)]">${esc(t.reasonCode||'—')} ${esc(t.notes||'')}</td>
+                  <td class="text-right px-2 py-2 mono">${t.qty}</td>
+                  <td class="text-right px-2 py-2 mono">${fPrice(t.price,t.currency)}</td>
+                  <td class="text-right px-3 py-2"><button data-deltx="${t.id}" class="text-[var(--error)] hover:underline">Eliminar</button></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+      el.querySelector('#saveIPS').onclick = () => {
+        el.querySelectorAll('[data-ips]').forEach(i => state.ips[i.dataset.ips] = i.value);
+        persist(); toast('Tu sistema en una hoja fue guardado.');
+      };
+      el.querySelectorAll('[data-deltx]').forEach(b=>b.onclick=()=>{
+        const id=Number(b.dataset.deltx); state.transactions=state.transactions.filter(x=>x.id!==id); persist(); renderAll(); toast('Operación eliminada.');
+      });
+    }
+
+    function renderDrawer(e, an) {
+      const i = e.inst, r = state.rules;
+      document.getElementById('drawerHead').innerHTML = `
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="mono text-lg font-bold">${esc(i.symbol)}</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${i.bucket==='NUCLEO'?'badge-ok':i.bucket==='ESPECULATIVO'?'badge-err':'badge-mut'}">${bucketLabel(i.bucket)}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${e.status.cls}">${esc(e.status.label)}</span>
+          </div>
+          <div class="text-xs text-[var(--muted-foreground)]">${esc(i.name)} · ${esc(i.sector)} · ${esc(i.country)} · TER ${(i.expenseRatioPct||0).toFixed(2)}%</div>
+          <div class="mono text-base font-bold mt-1">${fPrice(i.currentPrice,'USD')} <span class="text-xs font-normal text-[var(--muted-foreground)]">· PPC ${fPrice(e.pos.ppc,'USD')} (<span class="${e.pnlPct>=0?'text-[var(--success)]':'text-[var(--error)]'} font-semibold">${fPct(e.pnlPct,true)}</span>) · Para recuperar: ${e.recPct>0?'+'+e.recPct.toFixed(0)+'%':'—'}</span></div>
+        </div>
+        <div class="flex gap-1.5 shrink-0">
+          <button id="dTxBtn" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">Operar</button>
+          <button id="dClose" class="w-8 h-8 rounded-md border border-[var(--border)] text-lg leading-none">×</button>
+        </div>`;
+
+      document.getElementById('drawerTabs').innerHTML = [['diag','Diagnóstico & Valor'],['thesis','Tesis & Reglas (R14–R20)'],['size','Tamaño R19']].map(([k,l])=>`<button data-dt="${k}" class="px-3 py-2 text-xs font-semibold border-b-2 ${drawerTab===k?'border-[var(--primary)] text-[var(--primary)]':'border-transparent text-[var(--muted-foreground)]'}">${l}</button>`).join('');
+      const body = document.getElementById('drawerBody');
+
+      if (drawerTab === 'diag') {
+        body.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]"><div class="text-[var(--muted-foreground)]">Valor Intrínseco</div><div class="mono font-bold text-sm mt-0.5">${e.hasIV?fPrice(i.intrinsicValue,'USD'):'—'}</div></div>
+            <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]"><div class="text-[var(--muted-foreground)]">Margen Seg. (R17)</div><div class="mono font-bold text-sm mt-0.5 ${e.mosPct!==null&&e.mosPct>=r.minMarginOfSafetyPct?'text-[var(--success)]':e.mosPct<0?'text-[var(--error)]':''}">${e.mosPct!==null?fPct(e.mosPct):'—'}</div></div>
+            <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]"><div class="text-[var(--muted-foreground)]">Peso / Tope R11</div><div class="mono font-bold text-sm mt-0.5 ${e.weightPct>r.maxSingleHoldPct?'text-[var(--error)]':''}">${e.weightPct.toFixed(1)}% / ${i.bucket==='NUCLEO'?'—':r.maxSingleHoldPct+'%'}</div></div>
+            <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)]"><div class="text-[var(--muted-foreground)]">Volatilidad 1Y</div><div class="mono font-bold text-sm mt-0.5">${e.volAnnual.toFixed(1)}%</div></div>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--card-border)]"><div id="dChart"></div></div>
+          <div class="space-y-1.5 text-xs">
+            <div class="font-bold text-[var(--muted-foreground)]">Hallazgos bajo las 32 reglas:</div>
+            ${e.issues.map(iss=>`<div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--card-border)] flex items-start gap-2"><span class="px-2 py-0.5 rounded-full font-bold shrink-0 ${iss.cls}">${iss.rule}</span><span>${esc(iss.text)}</span></div>`).join('') || '<div class="p-2.5 rounded-lg badge-ok font-medium">Sin violaciones detectadas para esta posición.</div>'}
+          </div>`;
+        drawMicroValChart(body.querySelector('#dChart'), e);
+      } else if (drawerTab === 'thesis') {
+        body.innerHTML = `
+          <form id="thForm" class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3 text-xs">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <label class="space-y-1">Cubo<select name="bucket" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)]"><option value="NUCLEO" ${i.bucket==='NUCLEO'?'selected':''}>Núcleo</option><option value="SATELITE" ${i.bucket==='SATELITE'?'selected':''}>Satélite</option><option value="ESPECULATIVO" ${i.bucket==='ESPECULATIVO'?'selected':''}>Especulativo</option></select></label>
+              <label class="space-y-1">Valor intrínseco (USD)<input name="iv" type="number" step="any" value="${i.intrinsicValue??''}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+              <label class="space-y-1">TER anual (%)<input name="ter" type="number" step="0.01" value="${i.expenseRatioPct||0}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+            </div>
+            <label class="block space-y-1"><strong>R14 · Explicación en 2 frases (cómo gana dinero)</strong><textarea name="exp" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--background)]" rows="2">${esc(i.simpleExplanation||'')}</textarea></label>
+            <label class="block space-y-1"><strong>R16 · ¿Por qué el mercado se equivoca? (ventaja / tesis)</strong><textarea name="edge" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--background)]" rows="2">${esc(i.edge||'')}</textarea></label>
+            <label class="block space-y-1"><strong>R20 · ¿Qué demostraría que estás equivocado?</strong><textarea name="inv" class="w-full p-2 rounded border border-[var(--border)] bg-[var(--background)]" rows="2">${esc(i.invalidationTrigger||'')}</textarea></label>
+            <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-[var(--border)]">
+              <label class="inline-flex items-center gap-2 font-semibold text-[var(--error)]"><input name="broken" type="checkbox" ${i.thesisBroken?'checked':''} class="accent-[var(--error)]"/> Marcar tesis rota (venta válida R20)</label>
+              <button type="submit" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Guardar tesis</button>
+            </div>
+          </form>`;
+        body.querySelector('#thForm').onsubmit = ev => {
+          ev.preventDefault(); const fd = new FormData(ev.target);
+          i.bucket = fd.get('bucket');
+          i.intrinsicValue = fd.get('iv') === '' ? null : Number(fd.get('iv'));
+          i.expenseRatioPct = Number(fd.get('ter') || 0);
+          i.simpleExplanation = fd.get('exp');
+          i.edge = fd.get('edge');
+          i.invalidationTrigger = fd.get('inv');
+          i.thesisBroken = Boolean(fd.get('broken'));
+          persist(); renderAll(); toast(`Tesis de ${i.symbol} actualizada.`);
+        };
+      } else {
+        body.innerHTML = `
+          <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--card-border)] space-y-3 text-xs">
+            <h3 class="text-sm font-bold">Calculadora de Tamaño por Pérdida Posible (R19, pág. 17)</h3>
+            <p class="text-[var(--muted-foreground)]">Fórmula: <code>Tamaño = (Cartera × Pérdida máx. %) ÷ Caída posible %</code>, siempre acotado por el tope del <strong>${r.maxSingleBuyPct}%</strong> (R11).</p>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="space-y-1">Pérdida máx. por idea (%)<input id="szLoss" type="number" step="0.25" min="0.25" max="5" value="${simMaxLoss}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+              <label class="space-y-1">Caída posible en estrés (%)<input id="szDrop" type="number" step="5" min="10" max="100" value="${i.possibleDropPct||50}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+            </div>
+            <div id="szOut"></div>
+          </div>`;
+        const upd = () => {
+          const lp = Math.max(0.1, Number(body.querySelector('#szLoss').value || 1));
+          const dp = Math.max(10, Math.min(100, Number(body.querySelector('#szDrop').value || 50)));
+          simMaxLoss = lp; i.possibleDropPct = dp;
+          persist();
+          const byRisk = (an.totalUSD * (lp / 100)) / (dp / 100);
+          const cap = an.totalUSD * (r.maxSingleBuyPct / 100);
+          const rec = Math.min(byRisk, cap);
+          const pctStr = an.totalUSD > 0 ? `${(byRisk/an.totalUSD*100).toFixed(1)}%` : '0.0%';
+          body.querySelector('#szOut').innerHTML = `<div class="grid grid-cols-3 gap-2 pt-2">
+            <div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Por riesgo (R19)</div><div class="mono font-bold text-sm">${fMoney(cv(byRisk), state.displayCur)}</div><div class="text-[var(--muted-foreground)]">${pctStr}</div></div>
+            <div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Tope R11 (${r.maxSingleBuyPct}%)</div><div class="mono font-bold text-sm">${fMoney(cv(cap), state.displayCur)}</div></div>
+            <div class="p-2.5 rounded bg-[var(--background)] border border-[var(--border)]"><div class="text-[var(--muted-foreground)]">Máx. permitido</div><div class="mono font-bold text-sm text-[var(--primary)]">${fMoney(cv(rec), state.displayCur)}</div><div class="text-[var(--muted-foreground)]">Actual: ${fMoney(cv(e.valUSD), state.displayCur)}</div></div>
+          </div>`;
+        };
+        upd(); body.querySelector('#szLoss').oninput = upd; body.querySelector('#szDrop').oninput = upd;
+      }
+
+      document.getElementById('dClose').onclick = () => { drawerId = null; document.getElementById('drawerWrap').hidden = true; };
+      document.getElementById('dTxBtn').onclick = () => openTx(i.id);
+      document.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{drawerTab=b.dataset.dt;renderAll();});
+    }
+
+    window.goTab = (t) => { hideTT(); tab = t; renderAll(); };
+    window.openTx = (instId = 'SPYG') => {
+      const wrap = document.getElementById('txModalBody');
+      let selectedId = state.instruments.some(i => i.id === instId) ? instId : state.instruments[0].id;
+      let curQty = 1;
+      let curPrice = (state.instruments.find(i => i.id === selectedId) || state.instruments[0]).currentPrice;
+      let mode = 'BUY';
+
+      const drawForm = () => {
+        const anNow = compute();
+        const evSel = anNow.evaluated.find(x => x.inst.id === selectedId) || anNow.evaluated[0];
+        const heldQty = evSel?.pos?.qty || 0;
+        const projVal = (heldQty + curQty) * curPrice;
+        const projTotal = Math.max(1, anNow.totalUSD + curQty * curPrice);
+        const projWeight = (projVal / projTotal) * 100;
+        const r4Warn = mode === 'BUY' && evSel?.inst?.isLeveraged && !state.rules.allowLeverage;
+        const r11Warn = mode === 'BUY' && evSel?.inst?.bucket !== 'NUCLEO' && projWeight > state.rules.maxSingleBuyPct;
+
+        wrap.innerHTML = `
+          <div class="flex gap-2">
+            <button type="button" data-txm="BUY" class="flex-1 py-1.5 rounded border font-semibold ${mode==='BUY'?'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent':'border-[var(--border)]'}">Compra (con Control 4.10)</button>
+            <button type="button" data-txm="SELL" class="flex-1 py-1.5 rounded border font-semibold ${mode==='SELL'?'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent':'border-[var(--border)]'}">Venta (solo R20–R24)</button>
+          </div>
+          <form id="txF" class="space-y-3">
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="col-span-2 space-y-1">Activo<select name="id" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)]">${state.instruments.map(i=>`<option value="${i.id}" ${i.id===selectedId?'selected':''}>${i.symbol} — ${i.name} (${bucketLabel(i.bucket)})</option>`).join('')}</select></label>
+              <label class="space-y-1">Cantidad${mode==='SELL'?` (tenés ${heldQty})`:''}<input name="qty" type="number" step="any" min="0.001" value="${curQty}" required class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+              <label class="space-y-1">Precio (USD)<input name="price" type="number" step="any" min="0.001" value="${curPrice}" required class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] mono"/></label>
+            </div>
+            ${r4Warn ? `<div class="p-2.5 rounded-lg badge-err font-semibold">R4 · Alerta: ${esc(evSel.inst.symbol)} es apalancado. El sistema prohíbe comprar instrumentos apalancados.</div>` : ''}
+            ${r11Warn ? `<div class="p-2.5 rounded-lg badge-warn font-medium">R11 · Aviso: con esta compra ${esc(evSel.inst.symbol)} pesaría ${projWeight.toFixed(1)}% (tope compra ${state.rules.maxSingleBuyPct}%).</div>` : ''}
+            ${mode === 'BUY' ? `
+              <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                <div class="font-bold">Control antes de cada compra (4.10 · pág. 19)</div>
+                <p class="text-[var(--muted-foreground)]">Si alguna respuesta falla, no se compra.</p>
+                ${BUY_CHECKLIST_QUESTIONS.map((q, idx)=>`<label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" class="bchk mt-0.5 accent-[var(--primary)]" data-qi="${idx}"/><span>${esc(q)}</span></label>`).join('')}
+              </div>
+              <div class="flex flex-wrap justify-end gap-2 pt-1">
+                <button type="button" id="btnCool48" class="px-3 py-1.5 rounded-md badge-warn font-semibold">Enviar a espera 48h (R18)</button>
+                <button type="submit" id="btnBuyGo" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Registrar compra</button>
+              </div>
+            ` : `
+              <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-2">
+                <div class="font-bold">Motivo válido de venta (4.5 · únicas 5 razones)</div>
+                <select name="reason" required class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--card)]">
+                  ${VALID_SELL_REASONS.map(vr=>`<option value="${vr.id}">${esc(vr.label)}</option>`).join('')}
+                </select>
+                <p class="text-[var(--muted-foreground)]"><strong>No son motivos válidos:</strong> que bajó, que subió mucho, una noticia, aburrimiento o querer «recuperar» en otra cosa.</p>
+                <label class="block space-y-1">Nota para el diario (R30)<input name="notes" placeholder="Explicá brevemente la decisión..." class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--card)]"/></label>
+              </div>
+              <div class="flex justify-end gap-2 pt-1">
+                <button type="submit" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Registrar venta válida</button>
+              </div>
+            `}
+          </form>`;
+        const f = wrap.querySelector('#txF');
+        wrap.querySelectorAll('[data-txm]').forEach(b=>b.onclick=()=>{
+          curQty = Number(f.querySelector('input[name="qty"]').value || 1);
+          curPrice = Number(f.querySelector('input[name="price"]').value || 0);
+          mode = b.dataset.txm; drawForm();
+        });
+        f.querySelector('select[name="id"]').onchange = (e) => {
+          selectedId = e.target.value;
+          const obj = state.instruments.find(x=>x.id===selectedId);
+          if (obj) curPrice = obj.currentPrice;
+          curQty = Number(f.querySelector('input[name="qty"]').value || 1);
+          drawForm();
+        };
+        f.querySelector('input[name="qty"]').oninput = (e) => { curQty = Number(e.target.value || 0); };
+        f.querySelector('input[name="price"]').oninput = (e) => { curPrice = Number(e.target.value || 0); };
+        if (mode === 'BUY') {
+          wrap.querySelector('#btnCool48').onclick = () => {
+            const fd = new FormData(f);
+            const qty = Number(fd.get('qty')), price = Number(fd.get('price'));
+            if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
+              toast('Ingresá cantidad y precio mayores a cero.'); return;
+            }
+            if (evSel?.inst?.isLeveraged && !state.rules.allowLeverage) {
+              toast('R4: No se puede agendar compra de un instrumento apalancado.'); return;
+            }
+            state.coolingQueue.unshift({ id: Date.now(), symbol: fd.get('id'), qty, price, unlockAt: new Date(Date.now()+48*3600000).toISOString() });
+            persist(); document.getElementById('txModal').hidden = true; tab = 'rules'; renderAll(); toast('Compra enviada a espera obligatoria de 48h (R18).');
+          };
+        }
+        f.onsubmit = (e) => {
+          e.preventDefault();
+          const fd = new FormData(f);
+          const qty = Number(fd.get('qty')), price = Number(fd.get('price'));
+          if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0) {
+            toast('Ingresá cantidad y precio mayores a cero.'); return;
+          }
+          if (mode === 'BUY') {
+            if (evSel?.inst?.isLeveraged && !state.rules.allowLeverage) {
+              toast('R4 bloqueada: no se permite comprar instrumentos apalancados.'); return;
+            }
+            const checked = Array.from(wrap.querySelectorAll('.bchk')).every(c => c.checked);
+            if (!checked) { toast('Control 4.10 incompleto: marcá las 7 respuestas o enviala a espera 48h.'); return; }
+          } else {
+            if (qty > heldQty + 1e-8) {
+              toast(`No podés vender ${qty} u. de ${selectedId}: tenés ${heldQty}.`); return;
+            }
+          }
+          state.transactions.push({ id:Date.now(), date:new Date().toISOString().slice(0,10), instrumentId:fd.get('id'), type:mode, qty, price, fee:0, currency:'USD', reasonCode: mode==='SELL'?fd.get('reason'):'4.10 OK', notes: fd.get('notes')||'' });
+          persist(); document.getElementById('txModal').hidden = true; renderAll(); toast(`${mode==='BUY'?'Compra':'Venta'} registrada bajo las reglas.`);
+        };
+      };
+      drawForm();
+      document.getElementById('txModal').hidden = false;
+    };
+
+    // Shell events
+    document.querySelectorAll('.tab-btn').forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
+    document.getElementById('curUSD').onclick=()=>{state.displayCur='USD';persist();renderAll();};
+    document.getElementById('curARS').onclick=()=>{state.displayCur='ARS';persist();renderAll();};
+    document.getElementById('fxSelect').onchange=e=>{state.fxType=e.target.value;persist();renderAll();};
+    document.getElementById('btnNewTx').onclick=()=>openTx();
+    document.getElementById('btnReset').onclick=()=>{state=createSeedState();persist();renderAll();toast('Cartera real y 32 reglas restauradas.');};
+    document.getElementById('txClose').onclick=()=>document.getElementById('txModal').hidden=true;
+    document.getElementById('txModal').onclick=e=>{if(e.target.id==='txModal')e.target.hidden=true;};
+    document.getElementById('drawerWrap').onclick=e=>{if(e.target.id==='drawerWrap'){drawerId=null;e.target.hidden=true;}};
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (!document.getElementById('txModal').hidden) document.getElementById('txModal').hidden = true;
+        else if (drawerId) { drawerId = null; document.getElementById('drawerWrap').hidden = true; }
+      }
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
