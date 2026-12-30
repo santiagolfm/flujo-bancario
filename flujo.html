@@ -1234,13 +1234,79 @@
       ctx.clearRect(0, 0, W, H);
       if (!daily.length) return;
 
-      const hist = state.month === "Todos" ? daily : daily.filter(d => d.fecha.startsWith(state.month));
-      const proj = (state.showProj && state.month === "Todos" && patterns) ? patterns.proj : [];
-      const allDates = [...hist.map(d => d.fecha), ...proj.map(p => p.fecha)];
+      const histRaw = state.month === "Todos" ? daily : daily.filter(d => d.fecha.startsWith(state.month));
+      const projRaw = (state.showProj && state.month === "Todos" && patterns) ? patterns.proj : [];
+      if (!histRaw.length) return;
+
+      const isWeek = state.granularity === "Semana";
+      const weekKey = iso => {
+        const dt = new Date(iso + "T12:00:00Z");
+        dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+        return dt.toISOString().slice(0, 10);
+      };
+
+      let histSeries = [];
+      let projSeries = [];
+      if (isWeek) {
+        const hMap = new Map();
+        histRaw.forEach(d => {
+          const wk = weekKey(d.fecha);
+          if (!hMap.has(wk)) {
+            hMap.set(wk, {
+              fecha: wk,
+              label: `Sem. ${wk.slice(8, 10)}/${wk.slice(5, 7)}`,
+              consolidado: d.consolidado,
+              principal: d.principal,
+              invest: d.invest,
+              ing: 0,
+              egr: 0,
+              txs: []
+            });
+          }
+          const b = hMap.get(wk);
+          b.consolidado = d.consolidado;
+          b.principal = d.principal;
+          b.invest = d.invest;
+          b.ing += d.ingresos;
+          b.egr += d.egresos;
+          b.txs.push(...d.txs.filter(t => !t.es_interno));
+        });
+        histSeries = [...hMap.values()];
+
+        if (projRaw.length) {
+          const pMap = new Map();
+          projRaw.forEach(p => {
+            const wk = weekKey(p.fecha);
+            if (!pMap.has(wk)) {
+              pMap.set(wk, { fecha: wk, consolidado: p.consolidado, principal: p.principal, invest: p.invest, subs: [] });
+            }
+            const b = pMap.get(wk);
+            b.consolidado = p.consolidado;
+            b.principal = p.principal;
+            b.invest = p.invest;
+            if (p.subs && p.subs.length) b.subs.push(...p.subs);
+          });
+          projSeries = [...pMap.values()];
+        }
+      } else {
+        histSeries = histRaw.map(d => ({
+          fecha: d.fecha,
+          label: d.fecha,
+          consolidado: d.consolidado,
+          principal: d.principal,
+          invest: d.invest,
+          ing: d.ingresos,
+          egr: d.egresos,
+          txs: d.txs.filter(t => !t.es_interno)
+        }));
+        projSeries = projRaw;
+      }
+
+      const allDates = [...histSeries.map(d => d.fecha), ...projSeries.map(p => p.fecha)];
       const totalN = allDates.length;
       if (!totalN) return;
 
-      const padL = 54, padR = 14, padT = 16, padB = 24;
+      const padL = 54, padR = 14, padT = 18, padB = 24;
       const plotW = W - padL - padR;
       const topH = (H - padT - padB) * 0.63;
       const gapH = 16;
@@ -1248,7 +1314,7 @@
       const botH = (H - padT - padB) * 0.37 - gapH;
 
       const xFor = idx => padL + (totalN === 1 ? plotW / 2 : (idx / (totalN - 1)) * plotW) + state.panOffset;
-      const vals = [...hist.flatMap(d => [d.consolidado, d.principal, d.invest]), ...proj.flatMap(p => [p.consolidado, p.principal, p.invest])];
+      const vals = [...histSeries.flatMap(d => [d.consolidado, d.principal, d.invest]), ...projSeries.flatMap(p => [p.consolidado, p.principal, p.invest])];
       let yMin = Math.min(0, ...vals);
       let yMax = Math.max(...vals) * 1.08;
       if (state.clipAxis && vals.length > 5) {
@@ -1269,67 +1335,63 @@
       ctx.beginPath(); ctx.rect(padL, 0, plotW, H); ctx.clip();
 
       ctx.beginPath();
-      hist.forEach((d, i) => {
+      histSeries.forEach((d, i) => {
         const x = xFor(i), y = yTop(d.consolidado);
         if (i === 0) ctx.moveTo(x, y);
-        else { ctx.lineTo(x, yTop(hist[i-1].consolidado)); ctx.lineTo(x, y); }
+        else if (isWeek) ctx.lineTo(x, y);
+        else { ctx.lineTo(x, yTop(histSeries[i-1].consolidado)); ctx.lineTo(x, y); }
       });
-      ctx.lineTo(xFor(hist.length - 1), yTop(yMin));
+      ctx.lineTo(xFor(histSeries.length - 1), yTop(yMin));
       ctx.lineTo(xFor(0), yTop(yMin));
       ctx.closePath();
       ctx.fillStyle = "rgba(255, 149, 0, 0.14)";
       ctx.fill();
 
-      const drawStepped = (arr, startIdx, key, color, dashed = false) => {
+      const drawSeries = (arr, startIdx, key, color, dashed = false) => {
         if (!arr.length) return;
         ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = dashed ? 2 : 2.3; ctx.setLineDash(dashed ? [5, 4] : []);
         arr.forEach((d, i) => {
           const x = xFor(startIdx + i), y = yTop(d[key]);
           if (i === 0) ctx.moveTo(x, y);
+          else if (isWeek) ctx.lineTo(x, y);
           else { ctx.lineTo(x, yTop(arr[i-1][key])); ctx.lineTo(x, y); }
         });
         ctx.stroke(); ctx.setLineDash([]);
+        if (isWeek && !dashed) {
+          ctx.fillStyle = color;
+          arr.forEach((d, i) => {
+            ctx.beginPath();
+            ctx.arc(xFor(startIdx + i), yTop(d[key]), 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
       };
 
-      drawStepped(hist, 0, "consolidado", "#FF9500");
-      drawStepped(hist, 0, "principal", "#007AFF");
-      drawStepped(hist, 0, "invest", "#AF52DE");
+      drawSeries(histSeries, 0, "consolidado", "#FF9500");
+      drawSeries(histSeries, 0, "principal", "#007AFF");
+      drawSeries(histSeries, 0, "invest", "#AF52DE");
 
-      if (proj.length) {
-        const bridge = [hist[hist.length - 1], ...proj];
-        drawStepped(bridge, hist.length - 1, "consolidado", "#FF9500", true);
-        drawStepped(bridge, hist.length - 1, "principal", "#007AFF", true);
-        drawStepped(bridge, hist.length - 1, "invest", "#AF52DE", true);
+      if (projSeries.length) {
+        const bridge = [histSeries[histSeries.length - 1], ...projSeries];
+        drawSeries(bridge, histSeries.length - 1, "consolidado", "#FF9500", true);
+        drawSeries(bridge, histSeries.length - 1, "principal", "#007AFF", true);
+        drawSeries(bridge, histSeries.length - 1, "invest", "#AF52DE", true);
 
-        const xHoy = xFor(hist.length - 1);
+        const xHoy = xFor(histSeries.length - 1);
         ctx.beginPath(); ctx.strokeStyle = muted; ctx.setLineDash([4, 4]);
         ctx.moveTo(xHoy, padT); ctx.lineTo(xHoy, botY + botH); ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.fillText("Hoy", xHoy, padT + 10);
 
-        proj.forEach((p, idx) => {
+        projSeries.forEach((p, idx) => {
           if (p.subs && p.subs.length) {
-            const sx = xFor(hist.length + idx), sy = yTop(p.principal);
+            const sx = xFor(histSeries.length + idx), sy = yTop(p.principal);
             ctx.fillStyle = "#5856D6";
             ctx.beginPath(); ctx.moveTo(sx, sy-5); ctx.lineTo(sx+5, sy); ctx.lineTo(sx, sy+5); ctx.lineTo(sx-5, sy); ctx.closePath(); ctx.fill();
           }
         });
       }
 
-      const buckets = [];
-      if (state.granularity === "Semana") {
-        const map = {};
-        hist.forEach((d, idx) => {
-          const dt = new Date(d.fecha + "T12:00:00Z");
-          dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
-          const wk = dt.toISOString().slice(0, 10);
-          if (!map[wk]) map[wk] = { label: `Sem. ${wk.slice(8,10)}/${wk.slice(5,7)}`, idxSum: 0, cnt: 0, ing: 0, egr: 0, txs: [] };
-          map[wk].idxSum += idx; map[wk].cnt += 1; map[wk].ing += d.ingresos; map[wk].egr += d.egresos;
-          map[wk].txs.push(...d.txs.filter(t => !t.es_interno));
-        });
-        Object.values(map).forEach(b => buckets.push({ ...b, xIdx: b.idxSum / b.cnt }));
-      } else {
-        hist.forEach((d, idx) => buckets.push({ label: d.fecha, xIdx: idx, ing: d.ingresos, egr: d.egresos, txs: d.txs.filter(t => !t.es_interno) }));
-      }
+      const buckets = histSeries.map((b, idx) => ({ ...b, xIdx: idx }));
 
       const flowVals = buckets.flatMap(b => [b.ing, Math.abs(b.egr)]).filter(v => v > 0).sort((a, b) => a - b);
       const rawMaxFlow = flowVals.length ? flowVals[flowVals.length - 1] : 100;
@@ -1348,10 +1410,10 @@
       ctx.moveTo(padL, zeroY + halfH); ctx.lineTo(W - padR, zeroY + halfH);
       ctx.stroke();
 
-      const histSpan = hist.length > 1 ? Math.max(20, xFor(hist.length - 1) - xFor(0)) : plotW;
-      const barW = state.granularity === "Semana"
-        ? Math.max(8, Math.min(22, (histSpan / Math.max(1, buckets.length)) * 0.58))
-        : Math.max(2.5, Math.min(8, (histSpan / Math.max(1, buckets.length)) * 0.68));
+      const histSpan = histSeries.length > 1 ? Math.max(20, xFor(histSeries.length - 1) - xFor(0)) : plotW;
+      const barW = isWeek
+        ? Math.max(10, Math.min(26, (histSpan / Math.max(1, buckets.length)) * 0.56))
+        : Math.max(2.5, Math.min(10, (histSpan / Math.max(1, buckets.length)) * 0.68));
       const fmtShort = v => v >= 1000 ? `$${(v / 1000).toFixed(1)}k` : `$${Math.round(v)}`;
 
       chartHitPoints = [];
@@ -1382,6 +1444,9 @@
       });
 
       ctx.restore();
+      ctx.font = "bold 10px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = muted;
+      ctx.fillText(isWeek ? `Vista semanal (${histSeries.length} sem.)` : `Vista diaria (${histSeries.length} días)`, padL + 4, padT + 10);
+
       ctx.font = "10px sans-serif"; ctx.textAlign = "right";
       ctx.fillStyle = "#34C759"; ctx.fillText("+" + fmtShort(maxFlow), padL - 6, zeroY - halfH + 4);
       ctx.fillStyle = muted; ctx.fillText("$0", padL - 6, zeroY + 3);
