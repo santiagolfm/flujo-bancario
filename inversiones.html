@@ -1989,12 +1989,15 @@
       return null;
     }
 
+    const DEFAULT_FINNHUB_KEY = 'dcqpas1r01qjnk52gdm0dcqpas1r01qjnk52gdmg';
+
     async function fetchLiveQuoteWithFallback(ticker) {
       const clean = String(ticker || '').trim().toUpperCase().replace(/\.$/, '');
       if (!clean) return null;
       const keys = state.apiKeys || {};
-      if (keys.finnhub) {
-        const fq = await fetchFinnhubQuote(clean, keys.finnhub);
+      const finnhubKey = keys.finnhub || DEFAULT_FINNHUB_KEY;
+      if (finnhubKey) {
+        const fq = await fetchFinnhubQuote(clean, finnhubKey);
         if (fq) return fq;
       }
       if (keys.twelvedata) {
