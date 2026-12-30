@@ -654,7 +654,8 @@
                   <th class="py-1.5 px-2 text-right">Valor</th>
                   <th class="py-1.5 px-2 text-right">Resultado</th>
                   <th class="py-1.5 px-2 text-right">Peso</th>
-                  <th class="py-1.5 pl-2">Broker</th>
+                  <th class="py-1.5 px-2">Broker</th>
+                  <th class="py-1.5 pl-2 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -667,7 +668,11 @@
                     <td class="py-1.5 px-2 text-right mono font-semibold">${fMoney(e.valUSD)}</td>
                     <td class="py-1.5 px-2 text-right mono ${e.pnlUSD >= 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${fMoney(e.pnlUSD)} (${fPct(e.pnlPct, true)})</td>
                     <td class="py-1.5 px-2 text-right mono">${e.weightPct.toFixed(1)}%</td>
-                    <td class="py-1.5 pl-2 text-[var(--muted-foreground)]">${esc(e.inst.broker || 'Manual')}</td>
+                    <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${esc(e.inst.broker || 'Manual')}</td>
+                    <td class="py-1.5 pl-2 text-right whitespace-nowrap">
+                      <button type="button" data-edit-pos="${esc(e.inst.id)}" class="px-1.5 py-0.5 rounded hover:bg-[var(--border)] text-xs" title="Editar posición">✏️</button>
+                      <button type="button" data-del-pos="${esc(e.inst.id)}" class="px-1.5 py-0.5 rounded hover:bg-red-100 text-xs" title="Borrar posición">🗑️</button>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -684,6 +689,76 @@
               persist();
               renderAll();
               toast(`✓ ${inst.symbol} actualizado a ${fMoney(v, 'USD')}.`);
+            };
+          });
+          hBody.querySelectorAll('button[data-edit-pos]').forEach(btn => {
+            btn.onclick = (ev) => {
+              ev.stopPropagation();
+              const id = btn.dataset.editPos;
+              const item = sortedHeld.find(x => x.inst.id === id);
+              if (!item) return;
+              document.getElementById('txModalTitle').textContent = `✏️ Editar ${item.inst.symbol}`;
+              const mb = document.getElementById('txModalBody');
+              mb.innerHTML = `
+                <form id="editPosForm" class="space-y-3">
+                  <div class="grid grid-cols-2 gap-3">
+                    <div><label class="block font-semibold mb-1">Ticker</label><input name="sym" value="${esc(item.inst.symbol)}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] font-mono uppercase" required /></div>
+                    <div><label class="block font-semibold mb-1">Broker</label><input name="broker" value="${esc(item.inst.broker || '')}" placeholder="Ej. Balanz, IOL..." class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)]" /></div>
+                    <div><label class="block font-semibold mb-1">Cantidad</label><input name="qty" type="number" step="any" min="0.0001" value="${item.pos.qty}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" required /></div>
+                    <div><label class="block font-semibold mb-1">PPC (precio compra USD)</label><input name="ppc" type="number" step="any" min="0.0001" value="${Number(item.pos.ppc.toFixed(4))}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" required /></div>
+                    <div><label class="block font-semibold mb-1">Precio actual (USD)</label><input name="price" type="number" step="any" min="0.0001" value="${item.inst.currentPrice}" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" required /></div>
+                    <div><label class="block font-semibold mb-1">Bucket</label>
+                      <select name="bucket" class="w-full h-8 px-2 rounded border border-[var(--border)] bg-[var(--background)]">
+                        <option value="NUCLEO" ${item.inst.bucket==='NUCLEO'?'selected':''}>Núcleo</option>
+                        <option value="SATELITE" ${item.inst.bucket==='SATELITE'?'selected':''}>Satélite</option>
+                        <option value="ESPECULATIVO" ${item.inst.bucket==='ESPECULATIVO'?'selected':''}>Especulativo</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+                    <button type="button" id="epCancel" class="h-8 px-3 rounded-md border border-[var(--border)] bg-[var(--background)] font-semibold">Cancelar</button>
+                    <button type="submit" class="h-8 px-4 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Guardar cambios</button>
+                  </div>
+                </form>`;
+              mb.querySelector('#epCancel').onclick = () => { document.getElementById('txModal').hidden = true; };
+              mb.querySelector('#editPosForm').onsubmit = (e2) => {
+                e2.preventDefault();
+                const fd = new FormData(e2.target);
+                const sym = String(fd.get('sym') || '').trim().toUpperCase();
+                const qty = Number(fd.get('qty')), ppc = Number(fd.get('ppc')), price = Number(fd.get('price'));
+                if (!sym || qty <= 0 || ppc <= 0 || price <= 0) { toast('Completá ticker, cantidad, PPC y precio mayores a 0.'); return; }
+                const oldId = item.inst.id;
+                item.inst.id = sym;
+                item.inst.symbol = sym;
+                item.inst.broker = String(fd.get('broker') || '').trim() || 'Manual';
+                item.inst.currentPrice = price;
+                item.inst.bucket = fd.get('bucket') || 'SATELITE';
+                if (Array.isArray(item.inst.history) && item.inst.history.length) item.inst.history[item.inst.history.length - 1].close = price;
+                state.transactions = state.transactions.filter(t => t.instrumentId !== oldId);
+                state.transactions.push({
+                  id: Date.now(), date: new Date().toISOString().slice(0, 10),
+                  instrumentId: sym, type: 'BUY', qty, price: ppc, fee: 0, currency: 'USD',
+                  reasonCode: '4.10 OK', notes: `${item.inst.broker} · Editado`
+                });
+                persist();
+                document.getElementById('txModal').hidden = true;
+                renderAll();
+                toast(`✓ ${sym} actualizado.`);
+              };
+              document.getElementById('txModal').hidden = false;
+            };
+          });
+          hBody.querySelectorAll('button[data-del-pos]').forEach(btn => {
+            btn.onclick = (ev) => {
+              ev.stopPropagation();
+              const id = btn.dataset.delPos;
+              if (!confirm(`¿Borrar ${id} de tu cartera?`)) return;
+              state.transactions = state.transactions.filter(t => t.instrumentId !== id);
+              state.instruments = state.instruments.filter(i => i.id !== id);
+              if (drawerId === id) { drawerId = null; document.getElementById('drawerWrap').hidden = true; }
+              persist();
+              renderAll();
+              toast(`🗑️ ${id} eliminado.`);
             };
           });
           hBody.querySelectorAll('tr[data-open-inst]').forEach(tr => {
