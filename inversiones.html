@@ -1698,8 +1698,7 @@
                     <th class="p-1.5">Ticker</th>
                     <th class="p-1.5">Nombre</th>
                     <th class="p-1.5 text-right">Cantidad</th>
-                    <th class="p-1.5 text-right">Precio compra</th>
-                    <th class="p-1.5 text-right">Precio actual</th>
+                    <th class="p-1.5 text-right">PPC</th>
                     <th class="p-1.5">Bucket</th>
                     <th class="p-1.5">Sector</th>
                     <th class="p-1.5"></th>
@@ -1711,8 +1710,7 @@
                       <td class="p-1"><input data-k="ticker" value="${esc(r.ticker)}" class="w-20 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-mono uppercase" /></td>
                       <td class="p-1"><input data-k="name" value="${esc(r.name)}" placeholder="Opcional" class="w-28 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]" /></td>
                       <td class="p-1"><input data-k="qty" type="number" step="any" min="0" value="${r.qty}" class="w-20 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" /></td>
-                      <td class="p-1"><input data-k="ppc" type="number" step="any" min="0" value="${r.ppc}" class="w-22 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" /></td>
-                      <td class="p-1"><input data-k="price" type="number" step="any" min="0" value="${r.price}" class="w-22 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" /></td>
+                      <td class="p-1"><input data-k="ppc" type="number" step="any" min="0" value="${r.ppc}" class="w-24 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" /></td>
                       <td class="p-1">
                         <select data-k="bucket" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]">
                           <option value="NUCLEO" ${r.bucket==='NUCLEO'?'selected':''}>Núcleo</option>
@@ -1723,7 +1721,7 @@
                       <td class="p-1"><input data-k="sector" value="${esc(r.sector)}" class="w-24 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]" /></td>
                       <td class="p-1 text-center"><button type="button" data-del="${idx}" class="px-1.5 py-0.5 rounded hover:opacity-70 text-red-600 font-bold">×</button></td>
                     </tr>
-                  `).join('') : `<tr><td colspan="8" class="p-4 text-center text-[var(--muted-foreground)]">Todavía no hay filas cargadas. Subí un archivo o agregá una fila manual.</td></tr>`}
+                  `).join('') : `<tr><td colspan="7" class="p-4 text-center text-[var(--muted-foreground)]">Todavía no hay filas cargadas. Subí un archivo o agregá una fila manual.</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -1794,8 +1792,8 @@
 
         body.querySelector('#impApplyBtn').onclick = () => {
           syncInputs();
-          const valid = draftRows.filter(r => r.ticker && r.qty > 0 && r.price > 0);
-          if (!valid.length) { toast('Cargá al menos 1 acción con ticker, cantidad y precio mayores a 0.'); return; }
+          const valid = draftRows.filter(r => r.ticker && r.qty > 0 && (r.ppc > 0 || r.price > 0));
+          if (!valid.length) { toast('Cargá al menos 1 acción con ticker, cantidad y PPC mayores a 0.'); return; }
           const brokerFinal = brokerName === 'Otro' ? (customBroker.trim() || 'Otro broker') : brokerName;
           const dates = buildDates(160);
           const rm = mulberry32(20261230);
@@ -1808,30 +1806,31 @@
           if (!Array.isArray(state.brokers)) state.brokers = [];
           valid.forEach((r, idx) => {
             const ppc = r.ppc > 0 ? r.ppc : r.price;
+            const initPrice = r.price > 0 ? r.price : ppc;
             let inst = state.instruments.find(x => x.id === r.ticker || x.symbol === r.ticker);
             if (!inst) {
               const seed = [...r.ticker].reduce((s, ch) => s + ch.charCodeAt(0), 100) + idx;
-              const prev = Number((r.price * 0.995).toFixed(2));
+              const prev = Number((initPrice * 0.995).toFixed(2));
               inst = {
                 id: r.ticker, symbol: r.ticker, name: r.name || r.ticker,
                 assetClass: r.bucket === 'NUCLEO' ? 'ETFs' : 'Acciones',
                 sector: r.sector || 'Otros', country: 'Internacional', currency: 'USD',
                 broker: brokerFinal,
-                currentPrice: r.price, prevClose: prev,
+                currentPrice: initPrice, prevClose: prev,
                 beta: r.bucket === 'NUCLEO' ? 0.9 : 1.2,
                 bucket: r.bucket || 'SATELITE',
                 expenseRatioPct: 0, isLeveraged: false,
-                intrinsicValue: Number((r.price * 1.15).toFixed(2)),
+                intrinsicValue: Number((initPrice * 1.15).toFixed(2)),
                 possibleDropPct: 45,
                 simpleExplanation: 'Posición importada por el usuario.',
                 edge: 'Revisar tesis y margen de seguridad.',
                 invalidationTrigger: 'Completar criterio de salida.',
                 thesisBroken: false,
-                history: makeSeries(dates, mkt, r.price, prev, 1.1, 0.22, 0.12, seed, 2)
+                history: makeSeries(dates, mkt, initPrice, prev, 1.1, 0.22, 0.12, seed, 2)
               };
               state.instruments.push(inst);
             } else {
-              inst.currentPrice = r.price;
+              inst.currentPrice = initPrice;
               inst.broker = brokerFinal;
               if (r.name) inst.name = r.name;
               if (r.sector) inst.sector = r.sector;
@@ -1861,7 +1860,8 @@
           persist();
           document.getElementById('importModal').hidden = true;
           renderAll();
-          toast(`✓ ${valid.length} ${valid.length === 1 ? 'acción cargada' : 'acciones cargadas'} (${brokerFinal}).`);
+          toast(`✓ ${valid.length} ${valid.length === 1 ? 'acción cargada' : 'acciones cargadas'} (${brokerFinal}). Actualizando precios en vivo...`);
+          refreshAllLivePrices(true);
         };
       };
 
