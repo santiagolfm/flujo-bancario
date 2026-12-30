@@ -72,6 +72,11 @@
           <option value="oficial">Oficial 1.180</option>
           <option value="blue">Blue 1.235</option>
         </select>
+        <button id="btnRefreshPrices" class="h-8 px-3 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-semibold hover:opacity-80 transition inline-flex items-center gap-1.5" title="Actualizar cotizaciones en vivo y dólar MEP/CCL">🔄 Precios <span id="livePriceBadge" class="text-[10px] text-[var(--muted-foreground)] font-normal"></span></button>
+        <button id="btnApiKey" class="h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-semibold hover:opacity-80 transition" title="Configurar clave gratuita de Finnhub / Twelve Data para precios en vivo sin límites">🔑 API</button>
+        <label class="h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[11px] font-medium text-[var(--muted-foreground)] inline-flex items-center gap-1 cursor-pointer select-none" title="Actualizar automáticamente cada 5 minutos durante el día">
+          <input id="chkAutoPrices" type="checkbox" checked class="accent-[var(--primary)]" /> Auto 5m
+        </label>
         <button id="btnBrokers" class="h-8 px-3 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-semibold hover:opacity-80 transition">🏦 Brokers <span id="brokersCountBadge" class="mono text-[10px] px-1.5 py-0.5 rounded-full badge-mut ml-0.5">0</span></button>
         <button id="btnImportPort" class="h-8 px-3 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs font-semibold hover:opacity-90 transition">📥 Cargar acciones</button>
         <button id="btnNewTx" class="h-8 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">+ Operación</button>
@@ -156,6 +161,38 @@
         <button id="brokersClose" class="px-2 py-0.5 rounded hover:opacity-70 text-lg leading-none">×</button>
       </div>
       <div id="brokersModalBody" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- API Key Modal (Finnhub / Twelve Data) -->
+  <div id="apiKeyModal" hidden class="fixed inset-0 z-50 grid place-items-center p-3" style="background: rgba(0,0,0,0.52);">
+    <div class="w-full max-w-[520px] rounded-xl bg-[var(--card)] border border-[var(--card-border)] shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+        <h2 class="text-sm font-bold">🔑 Cotizaciones en vivo (API gratuita)</h2>
+        <button id="apiKeyClose" class="px-2 py-0.5 rounded hover:opacity-70 text-lg leading-none">×</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-[var(--muted-foreground)] leading-relaxed">
+          Para actualizar tus acciones de EE. UU. durante todo el día directo desde el navegador (sin bloqueos), podés usar una clave <b>gratuita</b> de <strong>Finnhub</strong> (60 consultas/min) o <strong>Twelve Data</strong>.
+        </p>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1">
+          <div class="font-semibold">¿Cómo sacarla en 30 segundos?</div>
+          <div>1. Entrá a <a href="https://finnhub.io/register" target="_blank" rel="noopener" class="text-[var(--primary)] underline font-semibold">finnhub.io/register</a> (gratis con tu correo).</div>
+          <div>2. Copiá tu <b>API Key</b> del panel principal y pegala acá abajo.</div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1" for="inpFinnhubKey">Finnhub API Key (recomendada)</label>
+          <input id="inpFinnhubKey" type="text" placeholder="Ej. d0abc123..." class="w-full h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] font-mono text-xs" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1" for="inpTwelveKey">Twelve Data API Key (opcional)</label>
+          <input id="inpTwelveKey" type="text" placeholder="Opcional" class="w-full h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] font-mono text-xs" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+          <button type="button" id="apiKeyCancel" class="h-8 px-3 rounded-md border border-[var(--border)] bg-[var(--background)] font-semibold">Cancelar</button>
+          <button type="button" id="apiKeySave" class="h-8 px-4 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Guardar y actualizar precios</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -626,7 +663,7 @@
                     <td class="py-1.5 pr-3"><span class="font-bold mono">${esc(e.inst.symbol)}</span> <span class="text-[var(--muted-foreground)]">${esc(e.inst.name !== e.inst.symbol ? e.inst.name : '')}</span></td>
                     <td class="py-1.5 px-2 text-right mono">${e.pos.qty.toLocaleString('es-AR', { maximumFractionDigits: 4 })}</td>
                     <td class="py-1.5 px-2 text-right mono">${fMoney(e.pos.ppc)}</td>
-                    <td class="py-1.5 px-2 text-right mono">${fMoney(e.inst.currentPrice)}</td>
+                    <td class="py-1.5 px-2 text-right mono"><input type="number" step="any" min="0" value="${e.inst.currentPrice}" data-edit-price="${esc(e.inst.id)}" class="w-20 px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-right mono text-xs" title="Editar precio actual (USD)" /></td>
                     <td class="py-1.5 px-2 text-right mono font-semibold">${fMoney(e.valUSD)}</td>
                     <td class="py-1.5 px-2 text-right mono ${e.pnlUSD >= 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${fMoney(e.pnlUSD)} (${fPct(e.pnlPct, true)})</td>
                     <td class="py-1.5 px-2 text-right mono">${e.weightPct.toFixed(1)}%</td>
@@ -635,6 +672,20 @@
                 `).join('')}
               </tbody>
             </table>`;
+          hBody.querySelectorAll('input[data-edit-price]').forEach(inp => {
+            inp.onclick = (ev) => ev.stopPropagation();
+            inp.onchange = () => {
+              const v = Number(inp.value);
+              if (!Number.isFinite(v) || v <= 0) return;
+              const inst = state.instruments.find(x => x.id === inp.dataset.editPrice);
+              if (!inst) return;
+              inst.currentPrice = v;
+              if (Array.isArray(inst.history) && inst.history.length) inst.history[inst.history.length - 1].close = v;
+              persist();
+              renderAll();
+              toast(`✓ ${inst.symbol} actualizado a ${fMoney(v, 'USD')}.`);
+            };
+          });
           hBody.querySelectorAll('tr[data-open-inst]').forEach(tr => {
             tr.onclick = () => { drawerId = tr.dataset.openInst; renderAll(); document.getElementById('drawerWrap').hidden = false; };
           });
@@ -1881,7 +1932,201 @@
       }
     });
 
+    // ---------------- Precios en vivo (Yahoo Finance + DolarApi) ----------------
+    let liveUpdating = false;
+    async function fetchYahooChart(symbol) {
+      const target1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
+      const target2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
+      const urls = [
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(target1)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(target2)}`,
+        `https://corsproxy.io/?url=${encodeURIComponent(target1)}`
+      ];
+      const tryOne = async (u) => {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 5000);
+        try {
+          const res = await fetch(u, { signal: ctrl.signal });
+          if (!res.ok) throw new Error('http ' + res.status);
+          const j = await res.json();
+          const meta = j?.chart?.result?.[0]?.meta;
+          const price = Number(meta?.regularMarketPrice);
+          const prev = Number(meta?.chartPreviousClose || meta?.previousClose || price);
+          if (!Number.isFinite(price) || price <= 0) throw new Error('no price');
+          return { price, prev: Number.isFinite(prev) && prev > 0 ? prev : price, currency: meta?.currency || 'USD' };
+        } finally {
+          clearTimeout(tid);
+        }
+      };
+      try {
+        return await Promise.any(urls.map(tryOne));
+      } catch {
+        return null;
+      }
+    }
+
+    async function fetchFinnhubQuote(symbol, key) {
+      if (!key) return null;
+      try {
+        const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(key)}`);
+        if (!res.ok) return null;
+        const j = await res.json();
+        const price = Number(j?.c), prev = Number(j?.pc || price);
+        if (Number.isFinite(price) && price > 0) return { price, prev: Number.isFinite(prev) && prev > 0 ? prev : price };
+      } catch {}
+      return null;
+    }
+
+    async function fetchTwelveQuote(symbol, key) {
+      if (!key) return null;
+      try {
+        const res = await fetch(`https://api.twelvedata.com/quote?symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(key)}`);
+        if (!res.ok) return null;
+        const j = await res.json();
+        const price = Number(j?.close || j?.price), prev = Number(j?.previous_close || price);
+        if (Number.isFinite(price) && price > 0) return { price, prev: Number.isFinite(prev) && prev > 0 ? prev : price };
+      } catch {}
+      return null;
+    }
+
+    async function fetchLiveQuoteWithFallback(ticker) {
+      const clean = String(ticker || '').trim().toUpperCase().replace(/\.$/, '');
+      if (!clean) return null;
+      const keys = state.apiKeys || {};
+      if (keys.finnhub) {
+        const fq = await fetchFinnhubQuote(clean, keys.finnhub);
+        if (fq) return fq;
+      }
+      if (keys.twelvedata) {
+        const tq = await fetchTwelveQuote(clean, keys.twelvedata);
+        if (tq) return tq;
+      }
+      let q = await fetchYahooChart(clean);
+      if (!q && !clean.includes('.')) q = await fetchYahooChart(`${clean}.BA`);
+      return q;
+    }
+
+    async function fetchLiveDollars() {
+      try {
+        const res = await fetch('https://dolarapi.com/v1/dolares');
+        if (!res.ok) return false;
+        const arr = await res.json();
+        if (!Array.isArray(arr)) return false;
+        const map = { mep: 'bolsa', ccl: 'contadoconliqui', oficial: 'oficial', blue: 'blue' };
+        let changed = false;
+        Object.entries(map).forEach(([k, casa]) => {
+          const row = arr.find(x => x.casa === casa);
+          const val = Number(row?.venta || row?.compra);
+          if (Number.isFinite(val) && val > 0) {
+            state.fxRates[k] = Math.round(val);
+            changed = true;
+          }
+        });
+        return changed;
+      } catch { return false; }
+    }
+
+    function updateFxLabels() {
+      const sel = document.getElementById('fxSelect');
+      if (!sel || !state.fxRates) return;
+      const names = { mep: 'MEP', ccl: 'CCL', oficial: 'Oficial', blue: 'Blue' };
+      [...sel.options].forEach(opt => {
+        const k = opt.value;
+        if (state.fxRates[k]) opt.textContent = `${names[k] || k} ${Math.round(state.fxRates[k]).toLocaleString('es-AR')}`;
+      });
+    }
+
+    async function refreshAllLivePrices(silent = false) {
+      if (liveUpdating) return;
+      liveUpdating = true;
+      const btn = document.getElementById('btnRefreshPrices');
+      const badge = document.getElementById('livePriceBadge');
+      if (btn) btn.disabled = true;
+      if (badge) badge.textContent = 'actualizando...';
+
+      let updatedInst = 0;
+      try {
+        const heldIds = new Set((state.transactions || []).map(t => t.instrumentId));
+        const targets = (state.instruments || []).filter(inst => heldIds.has(inst.id));
+        const [fxOk, quotes] = await Promise.all([
+          fetchLiveDollars(),
+          Promise.all(targets.map(async inst => ({ inst, q: await fetchLiveQuoteWithFallback(inst.symbol || inst.id) })))
+        ]);
+
+        quotes.forEach(({ inst, q }) => {
+          if (!q) return;
+          inst.currentPrice = Number(q.price.toFixed(q.price < 10 ? 3 : 2));
+          inst.prevClose = Number(q.prev.toFixed(q.prev < 10 ? 3 : 2));
+          if (Array.isArray(inst.history) && inst.history.length >= 2) {
+            inst.history[inst.history.length - 2].close = inst.prevClose;
+            inst.history[inst.history.length - 1].close = inst.currentPrice;
+          }
+          updatedInst++;
+        });
+
+        if (state.benchmark) {
+          const spyQ = await fetchLiveQuoteWithFallback('SPY');
+          if (spyQ && Array.isArray(state.benchmark.history) && state.benchmark.history.length >= 2) {
+            state.benchmark.history[state.benchmark.history.length - 2].close = spyQ.prev;
+            state.benchmark.history[state.benchmark.history.length - 1].close = spyQ.price;
+          }
+        }
+
+        updateFxLabels();
+        if (updatedInst > 0 || fxOk) {
+          persist();
+          renderAll();
+        }
+        const nowStr = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        if (badge) badge.textContent = updatedInst > 0 ? `${nowStr} (${updatedInst})` : nowStr;
+        if (!silent) {
+          const hasKey = !!(state.apiKeys && (state.apiKeys.finnhub || state.apiKeys.twelvedata));
+          if (updatedInst > 0) {
+            toast(`✓ ${updatedInst} ${updatedInst === 1 ? 'precio actualizado' : 'precios actualizados'} en vivo (${nowStr}).`);
+          } else if (!hasKey && targets.length > 0) {
+            toast('Dólar actualizado. Para cotizaciones de acciones sin bloqueos, agregá tu clave gratuita en 🔑 API.');
+          } else {
+            toast(fxOk ? '✓ Dólar actualizado.' : 'No se pudo consultar cotizaciones en este momento.');
+          }
+        }
+      } finally {
+        liveUpdating = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    document.getElementById('btnRefreshPrices').onclick = () => refreshAllLivePrices(false);
+    document.getElementById('btnApiKey').onclick = () => {
+      const keys = state.apiKeys || {};
+      document.getElementById('inpFinnhubKey').value = keys.finnhub || '';
+      document.getElementById('inpTwelveKey').value = keys.twelvedata || '';
+      document.getElementById('apiKeyModal').hidden = false;
+    };
+    document.getElementById('apiKeyClose').onclick = () => { document.getElementById('apiKeyModal').hidden = true; };
+    document.getElementById('apiKeyCancel').onclick = () => { document.getElementById('apiKeyModal').hidden = true; };
+    document.getElementById('apiKeyModal').onclick = (e) => { if (e.target.id === 'apiKeyModal') e.target.hidden = true; };
+    document.getElementById('apiKeySave').onclick = () => {
+      state.apiKeys = {
+        finnhub: document.getElementById('inpFinnhubKey').value.trim(),
+        twelvedata: document.getElementById('inpTwelveKey').value.trim()
+      };
+      persist();
+      document.getElementById('apiKeyModal').hidden = true;
+      refreshAllLivePrices(false);
+    };
+
+    setInterval(() => {
+      const auto = document.getElementById('chkAutoPrices');
+      if (auto && auto.checked && !document.hidden && state.instruments && state.instruments.length > 0) {
+        refreshAllLivePrices(true);
+      }
+    }, 300000);
+
+    updateFxLabels();
     renderAll();
+    if (state.instruments && state.instruments.length > 0) {
+      setTimeout(() => refreshAllLivePrices(true), 600);
+    }
   </script>
 </body>
 </html>
