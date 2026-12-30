@@ -72,11 +72,21 @@
           <option value="oficial">Oficial 1.180</option>
           <option value="blue">Blue 1.235</option>
         </select>
+        <button id="btnBrokers" class="h-8 px-3 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-semibold hover:opacity-80 transition">🏦 Brokers <span id="brokersCountBadge" class="mono text-[10px] px-1.5 py-0.5 rounded-full badge-mut ml-0.5">0</span></button>
         <button id="btnImportPort" class="h-8 px-3 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs font-semibold hover:opacity-90 transition">📥 Cargar acciones</button>
         <button id="btnNewTx" class="h-8 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">+ Operación</button>
-        <button id="btnReset" class="h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition" title="Restaurar cartera de ejemplo y 32 reglas">Restaurar</button>
+        <button id="btnReset" class="h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition" title="Vaciar cartera y dejar todo en cero">En cero</button>
       </div>
     </header>
+
+    <!-- Desplegable de acciones actuales (antes de Resumen & Protocolo) -->
+    <details id="holdingsDetails" class="rounded-xl border border-[var(--card-border)] bg-[var(--card)] overflow-hidden">
+      <summary class="px-4 py-2.5 cursor-pointer select-none flex items-center justify-between gap-2 text-xs font-bold hover:opacity-85">
+        <span>📋 Mis acciones actuales (<span id="holdingsCountSummary">0</span>)</span>
+        <span id="holdingsTotalSummary" class="mono text-[var(--muted-foreground)] font-semibold">$0,00 · Ver detalle ▾</span>
+      </summary>
+      <div id="holdingsDropdownBody" class="border-t border-[var(--border)] p-3 overflow-x-auto text-xs"></div>
+    </details>
 
     <!-- Nav Tabs -->
     <nav class="flex items-center gap-1 overflow-x-auto scroll-thin pb-1 border-b border-[var(--border)]" aria-label="Secciones">
@@ -132,6 +142,20 @@
         <button id="importClose" class="px-2 py-0.5 rounded hover:opacity-70 text-lg leading-none">×</button>
       </div>
       <div id="importModalBody" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Brokers Modal -->
+  <div id="brokersModal" hidden class="fixed inset-0 z-50 grid place-items-center p-3" style="background: rgba(0,0,0,0.52);">
+    <div class="w-full max-w-[680px] max-h-[88vh] rounded-xl bg-[var(--card)] border border-[var(--card-border)] shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold">🏦 Brokers y archivos cargados</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Historial de archivos, capturas y planillas importadas por cada broker.</p>
+        </div>
+        <button id="brokersClose" class="px-2 py-0.5 rounded hover:opacity-70 text-lg leading-none">×</button>
+      </div>
+      <div id="brokersModalBody" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
     </div>
   </div>
 
@@ -194,42 +218,18 @@
       const dates = buildDates(160);
       const rm = mulberry32(20261226);
       const mkt = dates.map(() => 0.0004 + gauss(rm) * 0.0098);
-      const refMs = Date.parse('2026-12-26T12:00:00Z');
-      const dMinus = (days) => new Date(refMs - days * 86400000).toISOString().slice(0, 10);
-
-      // Plantilla de ejemplo genérica (sin datos personales). Cargá tus operaciones con "+ Operación".
-      const rows = [
-        { id:'VTI',  name:'Vanguard Total Stock Market ETF', assetClass:'ETFs', sector:'Índice Amplio',     country:'EE. UU.',         qty:20, price:280.00, ppc:255.00, varAbs:1.40,  dpt:180, beta:1.00, vol:0.15, drift:0.10, seed:101, bucket:'NUCLEO', ter:0.03, lev:false, intrinsic:295, drop:45, exp:'Replica el mercado accionario total de EE. UU. a costo ultra bajo (0,03%).', edge:'Núcleo diversificado (R9) y costo mínimo (R13).', inv:'Solo se vende para rebalancear por banda.' },
-        { id:'VXUS', name:'Vanguard Total International ETF', assetClass:'ETFs', sector:'Índice Amplio',    country:'Global / Cripto', qty:40, price:62.00,  ppc:58.50,  varAbs:0.25,  dpt:150, beta:0.88, vol:0.16, drift:0.08, seed:102, bucket:'NUCLEO', ter:0.07, lev:false, intrinsic:66,  drop:45, exp:'Acciones desarrolladas y emergentes fuera de EE. UU.', edge:'Diversificación geográfica global (R9).', inv:'Solo se vende para rebalancear por banda.' },
-        { id:'BND',  name:'Vanguard Total Bond Market ETF',   assetClass:'Bonos', sector:'Renta fija',      country:'EE. UU.',         qty:30, price:73.00,  ppc:72.00,  varAbs:0.05,  dpt:120, beta:0.10, vol:0.06, drift:0.04, seed:103, bucket:'NUCLEO', ter:0.03, lev:false, intrinsic:74,  drop:15, exp:'Bonos investment-grade de EE. UU. para amortiguar caídas.', edge:'Baja volatilidad y liquidez para rebalancear en caídas.', inv:'Cambio de horizonte o rebalanceo.' },
-        { id:'GLDM', name:'SPDR Gold MiniShares Trust',       assetClass:'ETFs', sector:'Oro / Commodities', country:'Global / Cripto', qty:25, price:52.00,  ppc:48.00,  varAbs:0.30,  dpt:90,  beta:0.12, vol:0.15, drift:0.09, seed:104, bucket:'NUCLEO', ter:0.10, lev:false, intrinsic:55,  drop:30, exp:'Reserva en oro físico a bajo costo (0,10%).', edge:'Baja correlación con acciones en shocks.', inv:'Rebalanceo por banda.' },
-      ];
-
-      const instruments = rows.map(s => ({
-        id: s.id, symbol: s.id, name: s.name, assetClass: s.assetClass, sector: s.sector, country: s.country, currency: 'USD',
-        currentPrice: s.price, prevClose: Number((s.price - s.varAbs).toFixed(s.price < 10 ? 3 : 2)),
-        beta: s.beta, bucket: s.bucket, expenseRatioPct: s.ter, isLeveraged: s.lev,
-        intrinsicValue: s.intrinsic, possibleDropPct: s.drop,
-        simpleExplanation: s.exp, edge: s.edge, invalidationTrigger: s.inv, thesisBroken: false,
-        history: makeSeries(dates, mkt, s.price, Number((s.price - s.varAbs).toFixed(s.price < 10 ? 3 : 2)), s.beta, s.vol, s.drift, s.seed, s.id === 'SPYG' ? 3 : 2),
-      }));
 
       const benchmark = {
         id:'SPY', symbol:'SPY', name:'S&P 500 (Benchmark)',
         history: makeSeries(dates, mkt, 604.20, 602.10, 1.0, 0.015, 0.14, 999, 2),
       };
 
-      const transactions = rows.map((s, i) => ({
-        id: i + 1, date: dMinus(s.dpt), instrumentId: s.id, type: 'BUY',
-        qty: s.qty, price: s.ppc, fee: 0, currency: 'USD', reasonCode: 'T1',
-        notes: `Posición de ejemplo (editable)`,
-      }));
-
       return {
         displayCur: 'USD',
         fxType: 'mep',
         fxRates: { mep: 1215, ccl: 1242, oficial: 1180, blue: 1235 },
         cash: { USD: 0, ARS: 0 },
+        brokers: [],
         rules: {
           // 4.1
           emergencyFundMonths: 6,
@@ -267,10 +267,10 @@
         ips: {
           goalAndDate: 'Independencia financiera y preservación del poder de compra en USD (10+ años).',
           emergencyFund: '6 meses de gastos líquidos en cuenta remunerada / money market (fuera de acciones).',
-          periodicContribution: 'Aporte mensual automático el día 5 hacia fondos indexados del Núcleo.',
-          maxToleratedDrop: '30% de la cartera total (≈ u$s 12.339 sobre los u$s 41.131 actuales).',
+          periodicContribution: 'Aporte mensual automático hacia fondos indexados del Núcleo.',
+          maxToleratedDrop: '30% de la cartera total.',
           targetAllocation: 'Núcleo ≥ 80% (índices amplios, bonos calidad, oro/efectivo) · Satélite ≤ 20% (incl. ≤ 5% especulativo).',
-          coreFundsAndCost: 'ETFs indexados amplios (ej. SPYG 0,04%, IVE 0,18%, VOO/VT) con TER < 0,30%.',
+          coreFundsAndCost: 'ETFs indexados amplios con TER < 0,30%.',
           satelliteCapAndRules: 'Tope 5% compra / 10% suba / 20% total. Tesis escrita + MoS ≥ 30% + espera 48h.',
           rebalanceDateAndBand: 'Revisión anual en diciembre · Actuar si desvío ≥ 5 puntos (1º aportes, 2º dividendos, 3º ventas).',
           willNotDo: 'No apalancarme (R4), no vender por miedo/baja, no comprar por noticia, no cambiar reglas en caída ≥10% (R28).',
@@ -279,16 +279,20 @@
         },
         coolingQueue: [],
         ruleChangeRequests: [],
-        instruments,
+        instruments: [],
         benchmark,
-        transactions,
+        transactions: [],
       };
     }
 
     let state = (() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return JSON.parse(raw);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed.brokers)) parsed.brokers = [];
+          return parsed;
+        }
       } catch {}
       return createSeedState();
     })();
@@ -447,7 +451,7 @@
       if (r.hasHighInterestDebt) violations.push({ prio:1, rule:'R2', cls:'badge-err', title:'Deuda cara activa', desc:'Cancelá primero deudas cuyo interés supere el retorno esperado.' });
       held.filter(e => e.inst.isLeveraged).forEach(e => violations.push({ prio:1, rule:'R4', cls:'badge-err', title:`Apalancamiento detectado: ${e.inst.symbol}`, desc:`ETF apalancado 2× con TER ${e.inst.expenseRatioPct}%. Violar R4 expone a pérdida permanente.` }));
 
-      if (corePct < r.minCorePct) violations.push({ prio:2, rule:'R9/R10', cls:'badge-warn', title:`Núcleo bajo meta (${corePct.toFixed(1)}% vs ≥${r.minCorePct}%)`, desc:`Satélite + Especulativo suman ${satTotalPct.toFixed(1)}% (tope ≤${r.maxSatellitePct}%). Dirigí aportes nuevos al Núcleo.` });
+      if (held.length > 0 && corePct < r.minCorePct) violations.push({ prio:2, rule:'R9/R10', cls:'badge-warn', title:`Núcleo bajo meta (${corePct.toFixed(1)}% vs ≥${r.minCorePct}%)`, desc:`Satélite + Especulativo suman ${satTotalPct.toFixed(1)}% (tope ≤${r.maxSatellitePct}%). Dirigí aportes nuevos al Núcleo.` });
       if (specPct > r.maxSpeculativePct) violations.push({ prio:2, rule:'R12', cls:'badge-warn', title:`Especulativo sobre tope (${specPct.toFixed(1)}% vs ≤${r.maxSpeculativePct}%)`, desc:`Posiciones en bucket especulativo superan el máximo permitido de ${r.maxSpeculativePct}%.` });
       if (equityExposurePct > maxEquityByDropPct) violations.push({ prio:2, rule:'R5/R7', cls:'badge-warn', title:`Exposición renta variable (${equityExposurePct.toFixed(1)}%) supera tu tope (${maxEquityByDropPct.toFixed(0)}%)`, desc:`Con caída tolerada de ${r.maxToleratedDropPct}%, tu tope = ${r.maxToleratedDropPct}% / 50% = ${maxEquityByDropPct.toFixed(0)}%.` });
       held.filter(e => e.weightPct > r.maxSingleHoldPct).forEach(e => violations.push({ prio:2, rule:'R11/R22', cls:'badge-warn', title:`${e.inst.symbol} supera tope 10% (${e.weightPct.toFixed(1)}%)`, desc:'Supera el máximo absoluto por posición individual (evaluar reducción R22).' }));
@@ -585,6 +589,57 @@
       const indIssues = an.evaluated.filter(e => e.issues.length > 0).length;
       document.getElementById('navAlertBadge').textContent = indIssues;
       document.getElementById('navFreezeBadge').hidden = !an.freezeActive;
+
+      // Actualizar contador de Brokers y desplegable de acciones actuales
+      const brokersList = Array.isArray(state.brokers) ? state.brokers : [];
+      const uniqBrokers = [...new Set(brokersList.map(b => b.broker).filter(Boolean))];
+      const bBadge = document.getElementById('brokersCountBadge');
+      if (bBadge) bBadge.textContent = uniqBrokers.length;
+
+      const hCnt = document.getElementById('holdingsCountSummary');
+      const hTot = document.getElementById('holdingsTotalSummary');
+      const hBody = document.getElementById('holdingsDropdownBody');
+      if (hCnt && hTot && hBody) {
+        const sortedHeld = an.held.slice().sort((a, b) => b.valUSD - a.valUSD);
+        hCnt.textContent = sortedHeld.length;
+        hTot.textContent = `${fMoney(an.totalUSD)} · Ver detalle ▾`;
+        if (!sortedHeld.length) {
+          hBody.innerHTML = `<div class="py-3 text-center text-[var(--muted-foreground)]">Todavía no tenés acciones cargadas (todo está en cero). Usá <strong>📥 Cargar acciones</strong> o <strong>+ Operación</strong> para empezar.</div>`;
+        } else {
+          hBody.innerHTML = `
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="py-1.5 pr-3">Acción</th>
+                  <th class="py-1.5 px-2 text-right">Cantidad</th>
+                  <th class="py-1.5 px-2 text-right">PPC</th>
+                  <th class="py-1.5 px-2 text-right">Precio actual</th>
+                  <th class="py-1.5 px-2 text-right">Valor</th>
+                  <th class="py-1.5 px-2 text-right">Resultado</th>
+                  <th class="py-1.5 px-2 text-right">Peso</th>
+                  <th class="py-1.5 pl-2">Broker</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sortedHeld.map(e => `
+                  <tr class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--background)] cursor-pointer" data-open-inst="${esc(e.inst.id)}">
+                    <td class="py-1.5 pr-3"><span class="font-bold mono">${esc(e.inst.symbol)}</span> <span class="text-[var(--muted-foreground)]">${esc(e.inst.name !== e.inst.symbol ? e.inst.name : '')}</span></td>
+                    <td class="py-1.5 px-2 text-right mono">${e.pos.qty.toLocaleString('es-AR', { maximumFractionDigits: 4 })}</td>
+                    <td class="py-1.5 px-2 text-right mono">${fMoney(e.pos.ppc)}</td>
+                    <td class="py-1.5 px-2 text-right mono">${fMoney(e.inst.currentPrice)}</td>
+                    <td class="py-1.5 px-2 text-right mono font-semibold">${fMoney(e.valUSD)}</td>
+                    <td class="py-1.5 px-2 text-right mono ${e.pnlUSD >= 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${fMoney(e.pnlUSD)} (${fPct(e.pnlPct, true)})</td>
+                    <td class="py-1.5 px-2 text-right mono">${e.weightPct.toFixed(1)}%</td>
+                    <td class="py-1.5 pl-2 text-[var(--muted-foreground)]">${esc(e.inst.broker || 'Manual')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>`;
+          hBody.querySelectorAll('tr[data-open-inst]').forEach(tr => {
+            tr.onclick = () => { drawerId = tr.dataset.openInst; renderAll(); document.getElementById('drawerWrap').hidden = false; };
+          });
+        }
+      }
 
       document.querySelectorAll('.tab-btn').forEach(b => {
         const a = b.dataset.tab === tab;
@@ -1452,10 +1507,33 @@
       let previewImgUrl = '';
       let statusMsg = '';
       let importMode = 'replace';
+      let brokerName = 'Balanz';
+      let customBroker = '';
+      let sourceFileName = '';
       const body = document.getElementById('importModalBody');
 
       const drawImport = () => {
         body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+            <div>
+              <label class="block font-semibold mb-1">Broker de este archivo / captura:</label>
+              <select id="impBrokerSel" class="w-full h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs font-semibold">
+                <option value="Balanz" ${brokerName==='Balanz'?'selected':''}>Balanz</option>
+                <option value="IOL" ${brokerName==='IOL'?'selected':''}>IOL (InvertirOnline)</option>
+                <option value="PPI" ${brokerName==='PPI'?'selected':''}>PPI (Portfolio Personal)</option>
+                <option value="Bull Market" ${brokerName==='Bull Market'?'selected':''}>Bull Market</option>
+                <option value="Interactive Brokers" ${brokerName==='Interactive Brokers'?'selected':''}>Interactive Brokers</option>
+                <option value="Schwab" ${brokerName==='Schwab'?'selected':''}>Charles Schwab</option>
+                <option value="Binance" ${brokerName==='Binance'?'selected':''}>Binance</option>
+                <option value="Otro" ${brokerName==='Otro'?'selected':''}>Otro broker...</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Nombre personalizado (si elegiste Otro):</label>
+              <input id="impBrokerCustom" type="text" value="${esc(customBroker)}" placeholder="Ej. Cocos, Santander, Galician..." class="w-full h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs" ${brokerName==='Otro'?'':'disabled'} />
+            </div>
+          </div>
+
           <div id="impDropZone" class="rounded-xl border-2 border-dashed border-[var(--border)] bg-[var(--background)] p-4 text-center space-y-2 cursor-pointer hover:border-[var(--primary)] transition">
             <div class="font-semibold text-sm">Arrastrá un archivo, hacé clic para elegir o pegá una captura (Ctrl+V / Cmd+V)</div>
             <div class="text-[var(--muted-foreground)]">Formatos: <b>Captura de pantalla</b> (PNG/JPG/WEBP), <b>PDF</b>, <b>Excel</b> (.xlsx/.xls) o <b>CSV / TXT</b></div>
@@ -1565,9 +1643,18 @@
           const parsed = parseFreeTextPositions(txt);
           if (!parsed.length) { statusMsg = 'No se detectaron tickers y números en el texto pegado.'; drawImport(); return; }
           draftRows = parsed;
+          sourceFileName = 'Texto pegado';
           statusMsg = `Detectadas ${parsed.length} posiciones desde el texto pegado. Revisalas abajo.`;
           drawImport();
         };
+        const bSel = body.querySelector('#impBrokerSel');
+        const bCust = body.querySelector('#impBrokerCustom');
+        bSel.onchange = () => {
+          brokerName = bSel.value;
+          bCust.disabled = brokerName !== 'Otro';
+          if (brokerName === 'Otro') bCust.focus();
+        };
+        bCust.oninput = () => { customBroker = bCust.value; };
         body.querySelectorAll('input[name="impMode"]').forEach(r => r.addEventListener('change', () => { importMode = r.value; }));
         body.querySelector('#impCancelBtn').onclick = () => { document.getElementById('importModal').hidden = true; };
 
@@ -1583,10 +1670,16 @@
           syncInputs();
           const valid = draftRows.filter(r => r.ticker && r.qty > 0 && r.price > 0);
           if (!valid.length) { toast('Cargá al menos 1 acción con ticker, cantidad y precio mayores a 0.'); return; }
+          const brokerFinal = brokerName === 'Otro' ? (customBroker.trim() || 'Otro broker') : brokerName;
           const dates = buildDates(160);
           const rm = mulberry32(20261230);
           const mkt = dates.map(() => 0.0004 + gauss(rm) * 0.0098);
-          if (importMode === 'replace') state.transactions = [];
+          if (importMode === 'replace') {
+            state.transactions = [];
+            state.instruments = [];
+            state.brokers = [];
+          }
+          if (!Array.isArray(state.brokers)) state.brokers = [];
           valid.forEach((r, idx) => {
             const ppc = r.ppc > 0 ? r.ppc : r.price;
             let inst = state.instruments.find(x => x.id === r.ticker || x.symbol === r.ticker);
@@ -1597,6 +1690,7 @@
                 id: r.ticker, symbol: r.ticker, name: r.name || r.ticker,
                 assetClass: r.bucket === 'NUCLEO' ? 'ETFs' : 'Acciones',
                 sector: r.sector || 'Otros', country: 'Internacional', currency: 'USD',
+                broker: brokerFinal,
                 currentPrice: r.price, prevClose: prev,
                 beta: r.bucket === 'NUCLEO' ? 0.9 : 1.2,
                 bucket: r.bucket || 'SATELITE',
@@ -1612,6 +1706,7 @@
               state.instruments.push(inst);
             } else {
               inst.currentPrice = r.price;
+              inst.broker = brokerFinal;
               if (r.name) inst.name = r.name;
               if (r.sector) inst.sector = r.sector;
               if (r.bucket) inst.bucket = r.bucket;
@@ -1626,19 +1721,28 @@
               fee: 0,
               currency: 'USD',
               reasonCode: '4.10 OK',
-              notes: 'Importado desde archivo/captura'
+              notes: `${brokerFinal} · ${sourceFileName || 'Carga manual'}`
             });
+          });
+          state.brokers.unshift({
+            id: Date.now(),
+            broker: brokerFinal,
+            file: sourceFileName || 'Carga manual',
+            date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+            count: valid.length,
+            tickers: valid.map(r => r.ticker)
           });
           persist();
           document.getElementById('importModal').hidden = true;
           renderAll();
-          toast(`✓ ${valid.length} ${valid.length === 1 ? 'acción cargada' : 'acciones cargadas'} en tu cartera.`);
+          toast(`✓ ${valid.length} ${valid.length === 1 ? 'acción cargada' : 'acciones cargadas'} (${brokerFinal}).`);
         };
       };
 
       const handleImportFile = async (file) => {
+        sourceFileName = file.name || 'Captura pegada';
         const name = (file.name || '').toLowerCase();
-        statusMsg = `Procesando ${file.name}...`;
+        statusMsg = `Procesando ${sourceFileName}...`;
         drawImport();
         try {
           if (/\.(csv|tsv|txt)$/.test(name)) {
@@ -1699,22 +1803,79 @@
       document.getElementById('importModal').hidden = false;
     }
 
+    function openBrokersModal() {
+      const body = document.getElementById('brokersModalBody');
+      const list = Array.isArray(state.brokers) ? state.brokers : [];
+      if (!list.length) {
+        body.innerHTML = `
+          <div class="py-6 text-center space-y-2">
+            <div class="font-semibold text-sm">Todavía no cargaste ningún broker ni archivo.</div>
+            <p class="text-[var(--muted-foreground)]">Usá <strong>📥 Cargar acciones</strong> para subir una captura, PDF, Excel o CSV y elegir tu broker.</p>
+            <button type="button" id="brkGoImport" class="mt-2 h-8 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">📥 Cargar acciones ahora</button>
+          </div>`;
+        body.querySelector('#brkGoImport').onclick = () => {
+          document.getElementById('brokersModal').hidden = true;
+          openImportModal();
+        };
+      } else {
+        const grouped = new Map();
+        list.forEach(item => {
+          const k = item.broker || 'Otro';
+          if (!grouped.has(k)) grouped.set(k, []);
+          grouped.get(k).push(item);
+        });
+        body.innerHTML = `
+          <div class="space-y-3">
+            ${[...grouped.entries()].map(([broker, files]) => `
+              <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="font-bold text-sm">🏦 ${esc(broker)}</div>
+                  <span class="mono text-[11px] px-2 py-0.5 rounded-full badge-ok">${files.length} ${files.length === 1 ? 'archivo cargado' : 'archivos cargados'}</span>
+                </div>
+                <div class="space-y-1.5">
+                  ${files.map(f => `
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5">
+                      <div>
+                        <div class="font-semibold">📄 ${esc(f.file)}</div>
+                        <div class="text-[11px] text-[var(--muted-foreground)]">${esc(f.date)} · ${f.count} ${f.count === 1 ? 'acción' : 'acciones'}: <span class="mono">${esc((f.tickers || []).join(', '))}</span></div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+            <div class="flex justify-end pt-1">
+              <button type="button" id="brkAddMore" class="h-8 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">+ Cargar otro archivo</button>
+            </div>
+          </div>`;
+        body.querySelector('#brkAddMore').onclick = () => {
+          document.getElementById('brokersModal').hidden = true;
+          openImportModal();
+        };
+      }
+      document.getElementById('brokersModal').hidden = false;
+    }
+
     // Shell events
     document.querySelectorAll('.tab-btn').forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
     document.getElementById('curUSD').onclick=()=>{state.displayCur='USD';persist();renderAll();};
     document.getElementById('curARS').onclick=()=>{state.displayCur='ARS';persist();renderAll();};
     document.getElementById('fxSelect').onchange=e=>{state.fxType=e.target.value;persist();renderAll();};
+    document.getElementById('btnBrokers').onclick=()=>openBrokersModal();
+    document.getElementById('brokersClose').onclick=()=>document.getElementById('brokersModal').hidden=true;
+    document.getElementById('brokersModal').onclick=e=>{if(e.target.id==='brokersModal')e.target.hidden=true;};
     document.getElementById('btnImportPort').onclick=()=>openImportModal();
     document.getElementById('importClose').onclick=()=>document.getElementById('importModal').hidden=true;
     document.getElementById('importModal').onclick=e=>{if(e.target.id==='importModal')e.target.hidden=true;};
     document.getElementById('btnNewTx').onclick=()=>openTx();
-    document.getElementById('btnReset').onclick=()=>{state=createSeedState();persist();renderAll();toast('Cartera real y 32 reglas restauradas.');};
+    document.getElementById('btnReset').onclick=()=>{state=createSeedState();persist();renderAll();toast('Cartera reiniciada en cero.');};
     document.getElementById('txClose').onclick=()=>document.getElementById('txModal').hidden=true;
     document.getElementById('txModal').onclick=e=>{if(e.target.id==='txModal')e.target.hidden=true;};
     document.getElementById('drawerWrap').onclick=e=>{if(e.target.id==='drawerWrap'){drawerId=null;e.target.hidden=true;}};
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        if (!document.getElementById('importModal').hidden) document.getElementById('importModal').hidden = true;
+        if (!document.getElementById('brokersModal').hidden) document.getElementById('brokersModal').hidden = true;
+        else if (!document.getElementById('importModal').hidden) document.getElementById('importModal').hidden = true;
         else if (!document.getElementById('txModal').hidden) document.getElementById('txModal').hidden = true;
         else if (drawerId) { drawerId = null; document.getElementById('drawerWrap').hidden = true; }
       }
