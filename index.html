@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://www.gstatic.com;" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M7 23h18M9 19l5-6 4 3.5L23 10' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <title>Atlas · Inicio, Inversiones, Flujo bancario y Salud</title>
+  <script src="./firebase-client.js"></script>
   <style>
     :root {
       --bg: #f7f7fb;
@@ -176,6 +177,10 @@
 
         <section>
           <div class="auth-card">
+            <div id="cloudTabs" style="display:none;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:10px;background:var(--bg);border:1px solid var(--line);margin-bottom:14px;">
+              <button type="button" id="modeLoginBtn" class="btn-ghost" style="border:0;box-shadow:0 1px 3px rgba(0,0,0,.08);">Iniciar sesión</button>
+              <button type="button" id="modeRegBtn" class="btn-ghost" style="border:0;background:transparent;color:var(--mut);">Crear cuenta</button>
+            </div>
             <h2 id="authTitle">Iniciar sesión</h2>
             <p id="authSub" class="sub">Ingresá tu usuario y contraseña para entrar directamente a Inversiones.</p>
 
@@ -183,7 +188,7 @@
 
             <form id="authForm" novalidate>
               <div class="field">
-                <label for="authUser">Usuario</label>
+                <label id="authUserLabel" for="authUser">Usuario</label>
                 <input id="authUser" type="text" placeholder="Tu usuario" autocomplete="username" required />
               </div>
               <div class="field">
@@ -198,7 +203,7 @@
               <button type="button" id="btnDemoQuick" class="btn-ghost" style="width:100%;margin-top:8px;">Entrar en modo análisis (usuario A / clave A)</button>
             </form>
 
-            <div class="sec-badge">🔒 Cifrado local AES-256-GCM · PBKDF2 · Tus datos no salen de tu navegador</div>
+            <div id="secBadge" class="sec-badge">🔒 Cifrado local AES-256-GCM · PBKDF2 · Tus datos no salen de tu navegador</div>
           </div>
         </section>
       </main>
@@ -374,8 +379,45 @@
         setModule("inversiones");
       }
 
+      const cloud = window.AtlasCloud;
+      const cloudReady = !!(cloud && cloud.isConfigured());
+      const cloudTabs = document.getElementById("cloudTabs");
+      const modeLoginBtn = document.getElementById("modeLoginBtn");
+      const modeRegBtn = document.getElementById("modeRegBtn");
+      const authUserLabel = document.getElementById("authUserLabel");
+      const secBadge = document.getElementById("secBadge");
+      let cloudMode = "login";
+
+      function updateCloudTabs() {
+        if (!cloudReady) return;
+        const isReg = cloudMode === "register";
+        cloudTabs.style.display = "grid";
+        modeLoginBtn.style.background = isReg ? "transparent" : "var(--card)";
+        modeLoginBtn.style.color = isReg ? "var(--mut)" : "var(--ink)";
+        modeLoginBtn.style.boxShadow = isReg ? "none" : "0 1px 3px rgba(0,0,0,.08)";
+        modeRegBtn.style.background = isReg ? "var(--card)" : "transparent";
+        modeRegBtn.style.color = isReg ? "var(--ink)" : "var(--mut)";
+        modeRegBtn.style.boxShadow = isReg ? "0 1px 3px rgba(0,0,0,.08)" : "none";
+        authUserLabel.textContent = "Correo electrónico";
+        authUser.type = "email";
+        authUser.placeholder = "tu@correo.com";
+        authConfirmWrap.hidden = !isReg;
+        authTitle.textContent = isReg ? "Crear cuenta en la nube" : "Iniciar sesión";
+        authSub.textContent = isReg
+          ? "Creá tu cuenta en Firebase para sincronizar tus datos entre dispositivos."
+          : "Ingresá con tu cuenta de Firebase para entrar directamente a Inversiones.";
+        authSubmitBtn.textContent = isReg ? "Crear cuenta y entrar a Inversiones" : "Entrar a Inversiones";
+        secBadge.textContent = "☁️ Firebase Auth + Firestore · Sincronización privada por usuario";
+      }
+
+      if (modeLoginBtn && modeRegBtn) {
+        modeLoginBtn.addEventListener("click", () => { cloudMode = "login"; authErr.hidden = true; updateCloudTabs(); });
+        modeRegBtn.addEventListener("click", () => { cloudMode = "register"; authErr.hidden = true; updateCloudTabs(); });
+      }
+
       function exitApp() {
         sessionAuth = null;
+        if (cloudReady) { try { cloud.signOut(); } catch {} }
         try {
           const targetOrigin = window.location.origin === "null" ? "*" : window.location.origin;
           if (frames.flujo.contentWindow) frames.flujo.contentWindow.postMessage({ type: "atlas-lock" }, targetOrigin);
@@ -384,7 +426,8 @@
         authPassConfirm.value = "";
         viewApp.hidden = true;
         viewInicio.hidden = false;
-        refreshAuthUI();
+        if (cloudReady) updateCloudTabs();
+        else refreshAuthUI();
       }
 
       authForm.addEventListener("submit", async e => {
@@ -393,9 +436,46 @@
         const u = authUser.value.trim().toLowerCase();
         const p = authPass.value;
 
-        // Usuario de análisis / revisión: A / A (datos ficticios de demostración, no toca tu bóveda real)
+        // Usuario de análisis / revisión: A / A (datos ficticios de demostración, no toca tu cuenta ni bóveda real)
         if (u === "a" && (p === "A" || p === "a")) {
           enterApp("A", null, true);
+          return;
+        }
+
+        if (cloudReady) {
+          if (!u || !u.includes("@")) {
+            authErr.textContent = "Ingresá un correo electrónico válido (o A / A para modo análisis).";
+            authErr.hidden = false;
+            return;
+          }
+          if (p.length < 6) {
+            authErr.textContent = "La contraseña debe tener al menos 6 caracteres.";
+            authErr.hidden = false;
+            return;
+          }
+          if (cloudMode === "register" && p !== authPassConfirm.value) {
+            authErr.textContent = "Las contraseñas no coinciden.";
+            authErr.hidden = false;
+            return;
+          }
+          authSubmitBtn.disabled = true;
+          authSubmitBtn.textContent = cloudMode === "register" ? "Creando cuenta..." : "Iniciando sesión...";
+          try {
+            const fbUser = cloudMode === "register"
+              ? await cloud.signUp(u, p)
+              : await cloud.signIn(u, p);
+            enterApp(fbUser.email || u, p, false);
+          } catch (err) {
+            const code = (err && err.code) || "";
+            if (code.includes("email-already-in-use")) authErr.textContent = "Ese correo ya está registrado. Probá en Iniciar sesión.";
+            else if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found")) authErr.textContent = "Correo o contraseña incorrectos.";
+            else if (code.includes("weak-password")) authErr.textContent = "La contraseña es muy débil (mínimo 6 caracteres).";
+            else authErr.textContent = "No se pudo autenticar con Firebase: " + (err.message || code);
+            authErr.hidden = false;
+          } finally {
+            authSubmitBtn.disabled = false;
+            updateCloudTabs();
+          }
           return;
         }
 
@@ -445,7 +525,11 @@
       });
       btnLogout.addEventListener("click", exitApp);
 
-      refreshAuthUI();
+      if (cloudReady) {
+        updateCloudTabs();
+      } else {
+        refreshAuthUI();
+      }
     })();
   </script>
 </body>

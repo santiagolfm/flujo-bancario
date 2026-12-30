@@ -2981,16 +2981,26 @@
       try {
         if (activeCryptoKey && activeSaltB64 && hasWebCrypto()) {
           const enc = await encryptPayload(activeCryptoKey, collectVaultObject());
-          safeSet(VAULT_KEY, JSON.stringify({
+          const vaultJson = JSON.stringify({
             v: 2, mode: "aes-gcm", user: activeUser, salt: activeSaltB64, iv: enc.iv, ct: enc.ct
-          }));
+          });
+          safeSet(VAULT_KEY, vaultJson);
+          try {
+            const c = window.parent && window.parent.AtlasCloud;
+            if (c && c.isConfigured() && c.getUser()) c.saveModule("flujo", vaultJson).catch(() => {});
+          } catch {}
         } else if (activeFallbackPass) {
           // Fallback seguro si el visor embebido no expone WebCrypto
           const rawStr = JSON.stringify(collectVaultObject());
           const b64 = btoa(unescape(encodeURIComponent(rawStr)));
-          safeSet(VAULT_KEY, JSON.stringify({
+          const vaultJson = JSON.stringify({
             v: 2, mode: "local", user: activeUser, check: btoa(unescape(encodeURIComponent(activeUser + "::" + activeFallbackPass))), data: b64
-          }));
+          });
+          safeSet(VAULT_KEY, vaultJson);
+          try {
+            const c = window.parent && window.parent.AtlasCloud;
+            if (c && c.isConfigured() && c.getUser()) c.saveModule("flujo", vaultJson).catch(() => {});
+          } catch {}
         }
         safeRemove("flujo_debito_v1");
         safeRemove("flujo_credito_v1");
@@ -3209,13 +3219,22 @@
     applyThemeVars();
     initAuthGate();
 
-    window.addEventListener("message", ev => {
+    window.addEventListener("message", async ev => {
       if (ev.origin !== window.location.origin && window.location.origin !== "null") return;
       const d = ev.data;
       if (!d || typeof d !== "object") return;
       if (d.type === "atlas-unlock" && d.user && d.pass) {
         const gate = document.getElementById("authGate");
         if (gate && !gate.classList.contains("hidden")) {
+          try {
+            const cloud = window.parent && window.parent.AtlasCloud;
+            if (cloud && cloud.isConfigured() && cloud.getUser()) {
+              const remoteVault = await cloud.loadModule("flujo");
+              if (typeof remoteVault === "string" && remoteVault.startsWith("{")) {
+                safeSet(VAULT_KEY, remoteVault);
+              }
+            }
+          } catch {}
           document.getElementById("authUser").value = d.user;
           document.getElementById("authPass").value = d.pass;
           const c = document.getElementById("authPassConfirm");

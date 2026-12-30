@@ -331,20 +331,37 @@ function renderAll() {
     { right: [1, 2, 3], foot: ["Total", "100,0%", "100,0%", "0,0 pp"] });
 }
 
+function getCloud() { try { return window.parent && window.parent.AtlasCloud ? window.parent.AtlasCloud : null; } catch { return null; } }
+let isDemoMode = false;
+
+async function syncSaludCloud(data) {
+  if (isDemoMode) return;
+  const c = getCloud();
+  if (c && c.isConfigured() && c.getUser()) {
+    try { await c.saveModule("salud", data); } catch {}
+  }
+}
+
 document.getElementById("fileInput").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const parsed = parseInputFile(f.name, await f.text());
     if (!parsed.positions.length) { alert("No se encontraron posiciones válidas en el archivo."); return; }
     state = parsed;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    if (!isDemoMode) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      syncSaludCloud(state);
+    }
     renderAll();
   } catch (err) { alert("Error al leer el archivo: " + err.message); }
 });
 
 document.getElementById("btnClear").addEventListener("click", () => {
   state = null;
-  try { localStorage.removeItem(STORAGE_KEY); } catch {}
+  if (!isDemoMode) {
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    syncSaludCloud(null);
+  }
   renderAll();
 });
 
@@ -366,6 +383,7 @@ const DEMO_STATE = {
 };
 
 function loadDemoMode() {
+  isDemoMode = true;
   state = JSON.parse(JSON.stringify(DEMO_STATE));
   renderAll();
 }
@@ -383,6 +401,16 @@ if (new URLSearchParams(window.location.search).get("demo") === "1") {
     if (saved) state = JSON.parse(saved);
   } catch {}
   renderAll();
+  const c = getCloud();
+  if (c && c.isConfigured() && c.getUser()) {
+    c.loadModule("salud").then(remote => {
+      if (remote && remote.positions && remote.positions.length) {
+        state = remote;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+        renderAll();
+      }
+    }).catch(() => {});
+  }
 }
 </script>
 </body>

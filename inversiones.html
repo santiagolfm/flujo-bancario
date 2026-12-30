@@ -277,7 +277,26 @@
       } catch {}
       return createSeedState();
     })();
-    const persist = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} };
+    const getCloud = () => { try { return window.parent && window.parent.AtlasCloud ? window.parent.AtlasCloud : null; } catch { return null; } };
+    const persist = () => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      const c = getCloud();
+      if (c && c.isConfigured() && c.getUser()) {
+        c.saveModule('inversiones', state).catch(() => {});
+      }
+    };
+    (() => {
+      const c = getCloud();
+      if (c && c.isConfigured() && c.getUser()) {
+        c.loadModule('inversiones').then(remote => {
+          if (remote && remote.instruments) {
+            state = remote;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+            if (typeof render === 'function') render();
+          }
+        }).catch(() => {});
+      }
+    })();
 
     let tab = 'overview';
     let macroDim = 'bucket';
