@@ -72,6 +72,7 @@
           <option value="oficial">Oficial 1.180</option>
           <option value="blue">Blue 1.235</option>
         </select>
+        <button id="btnImportPort" class="h-8 px-3 rounded-md border border-[var(--primary)] bg-[var(--card)] text-[var(--primary)] text-xs font-semibold hover:opacity-90 transition">📥 Cargar acciones</button>
         <button id="btnNewTx" class="h-8 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">+ Operación</button>
         <button id="btnReset" class="h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition" title="Restaurar cartera de ejemplo y 32 reglas">Restaurar</button>
       </div>
@@ -117,6 +118,20 @@
         <button id="txClose" class="px-2 py-0.5 rounded hover:opacity-70 text-lg leading-none">×</button>
       </div>
       <div id="txModalBody" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Import Portfolio Modal (Screenshot / PDF / Excel / CSV) -->
+  <div id="importModal" hidden class="fixed inset-0 z-50 grid place-items-center p-3" style="background: rgba(0,0,0,0.52);">
+    <div class="w-full max-w-[820px] max-h-[92vh] rounded-xl bg-[var(--card)] border border-[var(--card-border)] shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold">📥 Cargar mis acciones</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Subí una captura de pantalla, PDF, Excel (.xlsx/.xls) o CSV, o pegá una imagen/tabla con Ctrl+V.</p>
+        </div>
+        <button id="importClose" class="px-2 py-0.5 rounded hover:opacity-70 text-lg leading-none">×</button>
+      </div>
+      <div id="importModalBody" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
     </div>
   </div>
 
@@ -292,7 +307,7 @@
           if (remote && remote.instruments) {
             state = remote;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
-            if (typeof render === 'function') render();
+            if (typeof renderAll === 'function') renderAll();
           }
         }).catch(() => {});
       }
@@ -1306,11 +1321,392 @@
       document.getElementById('txModal').hidden = false;
     };
 
+    // ---------------- Importador de acciones (Captura / PDF / Excel / CSV) ----------------
+    const loadExtScript = (url, check) => new Promise((resolve, reject) => {
+      if (check()) return resolve();
+      const s = document.createElement('script');
+      s.src = url;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('No se pudo cargar ' + url));
+      document.head.appendChild(s);
+    });
+
+    const parseFlexNum = (raw) => {
+      if (typeof raw === 'number') return Number.isFinite(raw) ? raw : NaN;
+      let s = String(raw ?? '').trim().replace(/[^\d.,\-−]/g, '').replace('−', '-');
+      if (!s) return NaN;
+      const lastC = s.lastIndexOf(','), lastD = s.lastIndexOf('.');
+      if (lastC > -1 && lastD > -1) {
+        if (lastC > lastD) s = s.replace(/\./g, '').replace(',', '.');
+        else s = s.replace(/,/g, '');
+      } else if (lastC > -1) {
+        if (/,\d{1,4}$/.test(s)) s = s.replace(',', '.');
+        else s = s.replace(/,/g, '');
+      }
+      const n = parseFloat(s);
+      return Number.isFinite(n) ? n : NaN;
+    };
+
+    const rowsFromMatrix = (matrix) => {
+      const clean = (matrix || []).filter(r => Array.isArray(r) && r.some(c => String(c ?? '').trim() !== ''));
+      if (!clean.length) return [];
+      const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const hdrIdx = clean.findIndex(r => r.some(c => /^(ticker|simbolo|activo|especie|symbol)$/i.test(norm(c))));
+      const out = [];
+      if (hdrIdx >= 0) {
+        const hdr = clean[hdrIdx].map(norm);
+        const idxOf = (...keys) => hdr.findIndex(h => keys.some(k => h.includes(k)));
+        const iTk = idxOf('ticker', 'simbolo', 'activo', 'especie', 'symbol');
+        const iName = idxOf('nombre', 'name', 'descripcion');
+        const iQty = idxOf('cant', 'qty', 'nominal', 'unidades', 'shares');
+        const iPpc = idxOf('ppc', 'costo', 'compra', 'cost', 'avg');
+        const iPrice = idxOf('precio', 'price', 'actual', 'cotiz', 'last');
+        const iVal = idxOf('valor', 'value', 'total', 'usd', 'monto');
+        const iSec = idxOf('sector');
+        const iBuck = idxOf('bucket', 'tipo');
+        for (let i = hdrIdx + 1; i < clean.length; i++) {
+          const r = clean[i];
+          const tk = String(r[iTk] ?? '').trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+          if (!tk || /^(TOTAL|EFECTIVO|CASH|SUBTOTAL)$/.test(tk)) continue;
+          let qty = iQty >= 0 ? parseFlexNum(r[iQty]) : NaN;
+          let price = iPrice >= 0 ? parseFlexNum(r[iPrice]) : NaN;
+          let ppc = iPpc >= 0 ? parseFlexNum(r[iPpc]) : NaN;
+          const val = iVal >= 0 ? parseFlexNum(r[iVal]) : NaN;
+          if (!Number.isFinite(qty) || qty <= 0) qty = (Number.isFinite(val) && Number.isFinite(price) && price > 0) ? Number((val / price).toFixed(4)) : 1;
+          if (!Number.isFinite(price) || price <= 0) price = Number.isFinite(ppc) && ppc > 0 ? ppc : (Number.isFinite(val) && qty > 0 ? Number((val / qty).toFixed(2)) : 0);
+          if (!Number.isFinite(ppc) || ppc <= 0) ppc = price;
+          const rawB = iBuck >= 0 ? norm(r[iBuck]) : '';
+          const bucket = rawB.includes('nuc') ? 'NUCLEO' : rawB.includes('esp') ? 'ESPECULATIVO' : 'SATELITE';
+          out.push({
+            ticker: tk,
+            name: iName >= 0 ? String(r[iName] ?? '').trim() : '',
+            qty,
+            ppc,
+            price,
+            bucket,
+            sector: iSec >= 0 ? String(r[iSec] ?? '').trim() : 'Otros'
+          });
+        }
+        return out;
+      }
+      return parseFreeTextPositions(clean.map(r => r.join('  ')).join('\n'));
+    };
+
+    const parseFreeTextPositions = (text) => {
+      const out = [];
+      const seen = new Set();
+      const skip = new Set(['USD','ARS','MEP','CCL','TOTAL','FECHA','HORA','ACTIVO','TICKER','PRECIO','CANTIDAD','VALOR','SALDO','CARTERA','BALANZ','PORTFOLIO','GANANCIA','PERDIDA']);
+      for (const rawLine of String(text || '').split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        // Buscar ticker al inicio o destacado (1-8 caracteres alfanuméricos, opcional punto al final como NVDA.)
+        const m = line.match(/\b([A-Z]{1,6}(?:\.[A-Z]{1,2})?)\b/);
+        if (!m) continue;
+        const tk = m[1].replace(/\.$/, '');
+        if (skip.has(tk) || tk.length < 1) continue;
+        const rest = line.slice(m.index + m[0].length);
+        const nums = [...rest.matchAll(/(?:USD|US\$|\$)?\s*([-−]?\d[\d.,]*)/gi)]
+          .map(x => parseFlexNum(x[1]))
+          .filter(n => Number.isFinite(n) && n > 0);
+        if (!nums.length) continue;
+        let qty = 1, ppc = nums[0], price = nums[0];
+        if (nums.length >= 3) {
+          qty = nums[0]; ppc = nums[1]; price = nums[2];
+        } else if (nums.length === 2) {
+          // Heurística: si el primero parece cantidad y el segundo precio/valor
+          qty = nums[0];
+          price = nums[1];
+          ppc = nums[1];
+        }
+        if (seen.has(tk)) continue;
+        seen.add(tk);
+        out.push({ ticker: tk, name: '', qty, ppc, price, bucket: 'SATELITE', sector: 'Otros' });
+      }
+      return out;
+    };
+
+    const extractPdfLines = async (buf) => {
+      await loadExtScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', () => !!window.pdfjsLib);
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      const allLines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const tc = await page.getTextContent();
+        const byY = new Map();
+        for (const it of tc.items) {
+          const y = Math.round((it.transform?.[5] || 0) / 3) * 3;
+          if (!byY.has(y)) byY.set(y, []);
+          byY.get(y).push({ x: it.transform?.[4] || 0, s: it.str || '' });
+        }
+        [...byY.keys()].sort((a, b) => b - a).forEach(y => {
+          const row = byY.get(y).sort((a, b) => a.x - b.x).map(i => i.s).join(' ').trim();
+          if (row) allLines.push(row);
+        });
+      }
+      return allLines.join('\n');
+    };
+
+    function openImportModal() {
+      let draftRows = [];
+      let previewImgUrl = '';
+      let statusMsg = '';
+      let importMode = 'replace';
+      const body = document.getElementById('importModalBody');
+
+      const drawImport = () => {
+        body.innerHTML = `
+          <div id="impDropZone" class="rounded-xl border-2 border-dashed border-[var(--border)] bg-[var(--background)] p-4 text-center space-y-2 cursor-pointer hover:border-[var(--primary)] transition">
+            <div class="font-semibold text-sm">Arrastrá un archivo, hacé clic para elegir o pegá una captura (Ctrl+V / Cmd+V)</div>
+            <div class="text-[var(--muted-foreground)]">Formatos: <b>Captura de pantalla</b> (PNG/JPG/WEBP), <b>PDF</b>, <b>Excel</b> (.xlsx/.xls) o <b>CSV / TXT</b></div>
+            <div class="pt-1">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold cursor-pointer hover:opacity-90">
+                Elegir archivo
+                <input id="impFileInput" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,.xlsx,.xls,.csv,.tsv,.txt" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold mb-1">O pegá texto / tabla copiada del broker:</label>
+              <textarea id="impPasteTxt" rows="3" class="w-full rounded-md border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-[11px]" placeholder="Ejemplo:&#10;NVDA  15  120,50  138,00&#10;MELI  2   1690    1423"></textarea>
+              <button type="button" id="impParseTxtBtn" class="mt-1 px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-80">Leer texto pegado</button>
+            </div>
+            <div class="flex flex-col justify-between">
+              <div>
+                <div class="font-semibold mb-1">Estado:</div>
+                <div id="impStatus" class="p-2 rounded-md bg-[var(--background)] border border-[var(--border)] text-[11px] min-h-[54px]">${esc(statusMsg || 'Listo para recibir tu archivo o captura.')}</div>
+              </div>
+              ${previewImgUrl ? `<img src="${previewImgUrl}" alt="Captura cargada" class="mt-2 max-h-24 rounded border border-[var(--border)] object-contain bg-black/5" />` : ''}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-bold">Posiciones a cargar (${draftRows.length}) — podés editar antes de guardar</span>
+              <button type="button" id="impAddRowBtn" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-semibold">+ Agregar fila</button>
+            </div>
+            <div class="overflow-x-auto border border-[var(--border)] rounded-lg">
+              <table class="w-full text-left border-collapse text-[11px]">
+                <thead class="bg-[var(--background)] border-b border-[var(--border)]">
+                  <tr>
+                    <th class="p-1.5">Ticker</th>
+                    <th class="p-1.5">Nombre</th>
+                    <th class="p-1.5 text-right">Cantidad</th>
+                    <th class="p-1.5 text-right">Precio compra</th>
+                    <th class="p-1.5 text-right">Precio actual</th>
+                    <th class="p-1.5">Bucket</th>
+                    <th class="p-1.5">Sector</th>
+                    <th class="p-1.5"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${draftRows.length ? draftRows.map((r, idx) => `
+                    <tr class="border-b border-[var(--border)] last:border-0" data-ridx="${idx}">
+                      <td class="p-1"><input data-k="ticker" value="${esc(r.ticker)}" class="w-20 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] font-mono uppercase" /></td>
+                      <td class="p-1"><input data-k="name" value="${esc(r.name)}" placeholder="Opcional" class="w-28 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]" /></td>
+                      <td class="p-1"><input data-k="qty" type="number" step="any" min="0" value="${r.qty}" class="w-20 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" /></td>
+                      <td class="p-1"><input data-k="ppc" type="number" step="any" min="0" value="${r.ppc}" class="w-22 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" /></td>
+                      <td class="p-1"><input data-k="price" type="number" step="any" min="0" value="${r.price}" class="w-22 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-right mono" /></td>
+                      <td class="p-1">
+                        <select data-k="bucket" class="px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]">
+                          <option value="NUCLEO" ${r.bucket==='NUCLEO'?'selected':''}>Núcleo</option>
+                          <option value="SATELITE" ${r.bucket==='SATELITE'?'selected':''}>Satélite</option>
+                          <option value="ESPECULATIVO" ${r.bucket==='ESPECULATIVO'?'selected':''}>Especulativo</option>
+                        </select>
+                      </td>
+                      <td class="p-1"><input data-k="sector" value="${esc(r.sector)}" class="w-24 px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--background)]" /></td>
+                      <td class="p-1 text-center"><button type="button" data-del="${idx}" class="px-1.5 py-0.5 rounded hover:opacity-70 text-red-600 font-bold">×</button></td>
+                    </tr>
+                  `).join('') : `<tr><td colspan="8" class="p-4 text-center text-[var(--muted-foreground)]">Todavía no hay filas cargadas. Subí un archivo o agregá una fila manual.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border)]">
+            <div class="flex items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="impMode" value="replace" ${importMode==='replace'?'checked':''}/> Reemplazar cartera actual</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" name="impMode" value="merge" ${importMode==='merge'?'checked':''}/> Sumar a la cartera</label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="impCancelBtn" class="h-8 px-3 rounded-md border border-[var(--border)] bg-[var(--background)] font-semibold">Cancelar</button>
+              <button type="button" id="impApplyBtn" class="h-8 px-4 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90">Guardar ${draftRows.length ? `(${draftRows.length})` : ''}</button>
+            </div>
+          </div>
+        `;
+
+        const syncInputs = () => {
+          body.querySelectorAll('tr[data-ridx]').forEach(tr => {
+            const idx = Number(tr.dataset.ridx);
+            tr.querySelectorAll('[data-k]').forEach(inp => {
+              const k = inp.dataset.k;
+              draftRows[idx][k] = (k === 'qty' || k === 'ppc' || k === 'price')
+                ? Number(inp.value || 0)
+                : (k === 'ticker' ? inp.value.trim().toUpperCase() : inp.value);
+            });
+          });
+        };
+
+        body.querySelectorAll('tr[data-ridx] [data-k]').forEach(inp => inp.addEventListener('change', syncInputs));
+        body.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', () => {
+          syncInputs();
+          draftRows.splice(Number(btn.dataset.del), 1);
+          drawImport();
+        }));
+        body.querySelector('#impAddRowBtn').onclick = () => {
+          syncInputs();
+          draftRows.push({ ticker: '', name: '', qty: 1, ppc: 0, price: 0, bucket: 'SATELITE', sector: 'Otros' });
+          drawImport();
+        };
+        body.querySelector('#impParseTxtBtn').onclick = () => {
+          const txt = body.querySelector('#impPasteTxt').value;
+          const parsed = parseFreeTextPositions(txt);
+          if (!parsed.length) { statusMsg = 'No se detectaron tickers y números en el texto pegado.'; drawImport(); return; }
+          draftRows = parsed;
+          statusMsg = `Detectadas ${parsed.length} posiciones desde el texto pegado. Revisalas abajo.`;
+          drawImport();
+        };
+        body.querySelectorAll('input[name="impMode"]').forEach(r => r.addEventListener('change', () => { importMode = r.value; }));
+        body.querySelector('#impCancelBtn').onclick = () => { document.getElementById('importModal').hidden = true; };
+
+        const dz = body.querySelector('#impDropZone');
+        const fi = body.querySelector('#impFileInput');
+        dz.onclick = (e) => { if (e.target.tagName !== 'LABEL' && e.target.tagName !== 'INPUT') fi.click(); };
+        dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = 'var(--primary)'; };
+        dz.ondragleave = () => { dz.style.borderColor = ''; };
+        dz.ondrop = (e) => { e.preventDefault(); dz.style.borderColor = ''; if (e.dataTransfer.files[0]) handleImportFile(e.dataTransfer.files[0]); };
+        fi.onchange = (e) => { if (e.target.files[0]) handleImportFile(e.target.files[0]); };
+
+        body.querySelector('#impApplyBtn').onclick = () => {
+          syncInputs();
+          const valid = draftRows.filter(r => r.ticker && r.qty > 0 && r.price > 0);
+          if (!valid.length) { toast('Cargá al menos 1 acción con ticker, cantidad y precio mayores a 0.'); return; }
+          const dates = buildDates(160);
+          const rm = mulberry32(20261230);
+          const mkt = dates.map(() => 0.0004 + gauss(rm) * 0.0098);
+          if (importMode === 'replace') state.transactions = [];
+          valid.forEach((r, idx) => {
+            const ppc = r.ppc > 0 ? r.ppc : r.price;
+            let inst = state.instruments.find(x => x.id === r.ticker || x.symbol === r.ticker);
+            if (!inst) {
+              const seed = [...r.ticker].reduce((s, ch) => s + ch.charCodeAt(0), 100) + idx;
+              const prev = Number((r.price * 0.995).toFixed(2));
+              inst = {
+                id: r.ticker, symbol: r.ticker, name: r.name || r.ticker,
+                assetClass: r.bucket === 'NUCLEO' ? 'ETFs' : 'Acciones',
+                sector: r.sector || 'Otros', country: 'Internacional', currency: 'USD',
+                currentPrice: r.price, prevClose: prev,
+                beta: r.bucket === 'NUCLEO' ? 0.9 : 1.2,
+                bucket: r.bucket || 'SATELITE',
+                expenseRatioPct: 0, isLeveraged: false,
+                intrinsicValue: Number((r.price * 1.15).toFixed(2)),
+                possibleDropPct: 45,
+                simpleExplanation: 'Posición importada por el usuario.',
+                edge: 'Revisar tesis y margen de seguridad.',
+                invalidationTrigger: 'Completar criterio de salida.',
+                thesisBroken: false,
+                history: makeSeries(dates, mkt, r.price, prev, 1.1, 0.22, 0.12, seed, 2)
+              };
+              state.instruments.push(inst);
+            } else {
+              inst.currentPrice = r.price;
+              if (r.name) inst.name = r.name;
+              if (r.sector) inst.sector = r.sector;
+              if (r.bucket) inst.bucket = r.bucket;
+            }
+            state.transactions.push({
+              id: Date.now() + idx,
+              date: new Date().toISOString().slice(0, 10),
+              instrumentId: inst.id,
+              type: 'BUY',
+              qty: r.qty,
+              price: ppc,
+              fee: 0,
+              currency: 'USD',
+              reasonCode: '4.10 OK',
+              notes: 'Importado desde archivo/captura'
+            });
+          });
+          persist();
+          document.getElementById('importModal').hidden = true;
+          renderAll();
+          toast(`✓ ${valid.length} ${valid.length === 1 ? 'acción cargada' : 'acciones cargadas'} en tu cartera.`);
+        };
+      };
+
+      const handleImportFile = async (file) => {
+        const name = (file.name || '').toLowerCase();
+        statusMsg = `Procesando ${file.name}...`;
+        drawImport();
+        try {
+          if (/\.(csv|tsv|txt)$/.test(name)) {
+            const txt = await file.text();
+            const sep = txt.includes('\t') ? '\t' : (txt.split(';').length > txt.split(',').length ? ';' : ',');
+            const matrix = txt.split(/\r?\n/).filter(l => l.trim()).map(l => l.split(sep));
+            draftRows = rowsFromMatrix(matrix);
+            statusMsg = draftRows.length ? `✓ ${draftRows.length} acciones leídas de ${file.name}.` : 'No se reconocieron columnas en el CSV. Podés agregar filas abajo.';
+          } else if (/\.(xlsx|xls)$/.test(name)) {
+            await loadExtScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', () => !!window.XLSX);
+            const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            draftRows = rowsFromMatrix(matrix);
+            statusMsg = draftRows.length ? `✓ ${draftRows.length} acciones leídas del Excel.` : 'No se encontraron filas reconocibles en la primera hoja del Excel.';
+          } else if (/\.pdf$/.test(name)) {
+            const txt = await extractPdfLines(await file.arrayBuffer());
+            draftRows = parseFreeTextPositions(txt);
+            statusMsg = draftRows.length ? `✓ ${draftRows.length} acciones detectadas en el PDF. Verificá los montos antes de guardar.` : 'No se pudieron detectar posiciones automáticas en el PDF; pegá el texto o agregá filas manuales.';
+          } else if (/\.(png|jpe?g|webp|bmp)$/.test(name) || file.type.startsWith('image/')) {
+            previewImgUrl = URL.createObjectURL(file);
+            statusMsg = 'Leyendo texto de la captura con OCR (primera vez descarga ~10 MB)...';
+            drawImport();
+            await loadExtScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js', () => !!window.Tesseract);
+            const res = await Tesseract.recognize(file, 'eng+spa', {
+              logger: m => {
+                const el = document.getElementById('impStatus');
+                if (el && m.status) el.textContent = `${m.status} ${Math.round((m.progress || 0) * 100)}%`;
+              }
+            });
+            const text = res?.data?.text || '';
+            draftRows = parseFreeTextPositions(text);
+            statusMsg = draftRows.length
+              ? `✓ OCR detectó ${draftRows.length} acciones en la captura. Revisá cantidades y precios antes de guardar.`
+              : 'OCR terminó pero no detectó filas claras. Mirá la captura y agregá/completá las filas abajo.';
+          } else {
+            statusMsg = 'Formato no soportado. Usá PNG/JPG/WEBP, PDF, XLSX/XLS o CSV.';
+          }
+        } catch (err) {
+          statusMsg = 'Error al leer el archivo: ' + (err.message || err);
+        }
+        drawImport();
+      };
+
+      const pasteHandler = (e) => {
+        if (document.getElementById('importModal').hidden) return;
+        const items = e.clipboardData?.items || [];
+        for (const it of items) {
+          if (it.type.startsWith('image/')) {
+            const f = it.getAsFile();
+            if (f) { e.preventDefault(); handleImportFile(f); return; }
+          }
+        }
+      };
+      window.addEventListener('paste', pasteHandler);
+
+      drawImport();
+      document.getElementById('importModal').hidden = false;
+    }
+
     // Shell events
     document.querySelectorAll('.tab-btn').forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
     document.getElementById('curUSD').onclick=()=>{state.displayCur='USD';persist();renderAll();};
     document.getElementById('curARS').onclick=()=>{state.displayCur='ARS';persist();renderAll();};
     document.getElementById('fxSelect').onchange=e=>{state.fxType=e.target.value;persist();renderAll();};
+    document.getElementById('btnImportPort').onclick=()=>openImportModal();
+    document.getElementById('importClose').onclick=()=>document.getElementById('importModal').hidden=true;
+    document.getElementById('importModal').onclick=e=>{if(e.target.id==='importModal')e.target.hidden=true;};
     document.getElementById('btnNewTx').onclick=()=>openTx();
     document.getElementById('btnReset').onclick=()=>{state=createSeedState();persist();renderAll();toast('Cartera real y 32 reglas restauradas.');};
     document.getElementById('txClose').onclick=()=>document.getElementById('txModal').hidden=true;
@@ -1318,7 +1714,8 @@
     document.getElementById('drawerWrap').onclick=e=>{if(e.target.id==='drawerWrap'){drawerId=null;e.target.hidden=true;}};
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        if (!document.getElementById('txModal').hidden) document.getElementById('txModal').hidden = true;
+        if (!document.getElementById('importModal').hidden) document.getElementById('importModal').hidden = true;
+        else if (!document.getElementById('txModal').hidden) document.getElementById('txModal').hidden = true;
         else if (drawerId) { drawerId = null; document.getElementById('drawerWrap').hidden = true; }
       }
     });
