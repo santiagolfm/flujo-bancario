@@ -354,11 +354,36 @@ function setTab(tab) {
 }
 document.querySelectorAll("nav button.tabbtn").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
 
-try {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved) state = JSON.parse(saved);
-} catch {}
-renderAll();
+const DEMO_STATE = {
+  sourceMeta: "Modo análisis (A) · Cartera ficticia de demostración (no guarda sobre tus datos locales)",
+  positions: [
+    { ticker: "VTI",  valor: 42000, sector: "Índice Amplio",     pais: "Estados Unidos", moneda: "USD" },
+    { ticker: "VXUS", valor: 16000, sector: "Índice Amplio",     pais: "Internacional",  moneda: "USD" },
+    { ticker: "BND",  valor: 14000, sector: "Bonos / Renta fija",pais: "Estados Unidos", moneda: "USD" },
+    { ticker: "GLDM", valor: 19000, sector: "Oro",               pais: "",               moneda: "USD" },
+    { ticker: "Efectivo", valor: 9000, sector: "Efectivo",       pais: "",               moneda: "USD" }
+  ]
+};
+
+function loadDemoMode() {
+  state = JSON.parse(JSON.stringify(DEMO_STATE));
+  renderAll();
+}
+
+window.addEventListener("message", ev => {
+  if (ev.origin !== window.location.origin && window.location.origin !== "null") return;
+  if (ev.data && ev.data.type === "atlas-demo") loadDemoMode();
+});
+
+if (new URLSearchParams(window.location.search).get("demo") === "1") {
+  loadDemoMode();
+} else {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) state = JSON.parse(saved);
+  } catch {}
+  renderAll();
+}
 </script>
 </body>
 </html>

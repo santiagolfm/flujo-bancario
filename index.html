@@ -311,7 +311,22 @@
         if (f && f.contentWindow) {
           try {
             const targetOrigin = window.location.origin === "null" ? "*" : window.location.origin;
-            f.contentWindow.postMessage({ type: "atlas-unlock", user: sessionAuth.user, pass: sessionAuth.pass }, targetOrigin);
+            if (sessionAuth.demo) {
+              f.contentWindow.postMessage({ type: "atlas-demo" }, targetOrigin);
+            } else {
+              f.contentWindow.postMessage({ type: "atlas-unlock", user: sessionAuth.user, pass: sessionAuth.pass }, targetOrigin);
+            }
+          } catch {}
+        }
+      }
+
+      function sendSaludDemo() {
+        if (!sessionAuth || !sessionAuth.demo) return;
+        const f = frames.salud;
+        if (f && f.contentWindow) {
+          try {
+            const targetOrigin = window.location.origin === "null" ? "*" : window.location.origin;
+            f.contentWindow.postMessage({ type: "atlas-demo" }, targetOrigin);
           } catch {}
         }
       }
@@ -319,13 +334,22 @@
       frames.flujo.addEventListener("load", () => {
         if (sessionAuth) sendFlujoUnlock();
       });
+      frames.salud.addEventListener("load", () => {
+        if (sessionAuth && sessionAuth.demo) sendSaludDemo();
+      });
 
       function ensureLoaded(mod) {
         const f = frames[mod];
-        if (f && !f.getAttribute("src")) {
-          f.setAttribute("src", f.dataset.src);
+        if (!f) return;
+        const targetSrc = (mod === "salud" && sessionAuth && sessionAuth.demo)
+          ? "./salud.html?demo=1"
+          : f.dataset.src;
+        if (f.getAttribute("src") !== targetSrc) {
+          f.setAttribute("src", targetSrc);
         } else if (mod === "flujo" && sessionAuth) {
           sendFlujoUnlock();
+        } else if (mod === "salud" && sessionAuth && sessionAuth.demo) {
+          sendSaludDemo();
         }
       }
 
@@ -340,9 +364,9 @@
         });
       }
 
-      function enterApp(user, pass) {
-        sessionAuth = { user, pass };
-        userChip.textContent = user;
+      function enterApp(user, pass, demo) {
+        sessionAuth = { user, pass, demo: !!demo };
+        userChip.textContent = demo ? "Análisis (A)" : user;
         viewInicio.hidden = true;
         viewApp.hidden = false;
         // Entra directamente a Inversiones
@@ -367,10 +391,17 @@
         authErr.hidden = true;
         const u = authUser.value.trim().toLowerCase();
         const p = authPass.value;
+
+        // Usuario de análisis / revisión: A / A (datos ficticios de demostración, no toca tu bóveda real)
+        if (u === "a" && (p === "A" || p === "a")) {
+          enterApp("A", null, true);
+          return;
+        }
+
         const existingRaw = safeGet(VAULT_KEY);
 
         if (!u || p.length < 8) {
-          authErr.textContent = "Usá un usuario y una contraseña de al menos 8 caracteres.";
+          authErr.textContent = "Usá un usuario y una contraseña de al menos 8 caracteres (o A / A para modo análisis).";
           authErr.hidden = false;
           return;
         }
@@ -380,7 +411,7 @@
             authErr.hidden = false;
             return;
           }
-          enterApp(u, p);
+          enterApp(u, p, false);
           return;
         }
         authSubmitBtn.disabled = true;
@@ -391,7 +422,7 @@
             authErr.textContent = "Usuario o contraseña incorrectos.";
             authErr.hidden = false;
           } else {
-            enterApp(u, p);
+            enterApp(u, p, false);
           }
         } catch {
           authErr.textContent = "Usuario o contraseña incorrectos.";

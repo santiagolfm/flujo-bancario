@@ -3157,6 +3157,12 @@
           if (c) c.value = d.pass;
           document.getElementById("authForm").requestSubmit();
         }
+      } else if (d.type === "atlas-demo") {
+        activeUser = "A";
+        activeCryptoKey = null;
+        activeFallbackPass = null;
+        try { generateDemoData(); } catch {}
+        showDashboard();
       } else if (d.type === "atlas-lock") {
         try { lockVault("Sesión cerrada."); } catch {}
       }
